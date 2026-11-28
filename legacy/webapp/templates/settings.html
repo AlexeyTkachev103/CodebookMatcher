@@ -1,0 +1,227 @@
+{% extends 'base.html' %}
+{% block title %}Settings · Code Classificator{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <div class="eyebrow">settings</div>
+    <h2>Project defaults</h2>
+    <p class="muted">Shared files, checkpoint tuning, and picker defaults. Data Generator settings now live on the <a href="{{ url_for('generate_view') }}">Generator</a> page.</p>
+  </div>
+</section>
+
+<form class="panel form-grid simple-form" method="post">
+  <div class="tab-strip span-2" role="tablist" aria-label="Settings sections">
+    <button class="tab-button active" type="button" data-tab-target="files">Files</button>
+    <button class="tab-button" type="button" data-tab-target="checkpoint">Checkpoint</button>
+    <button class="tab-button" type="button" data-tab-target="pick">Final Pick</button>
+  </div>
+
+  <section class="tab-panel span-2 active" data-tab-panel="files">
+    <div class="guide-list">
+      <div><strong>Shared project files</strong><span class="muted">Generator-specific files are configured in the Generator section to avoid duplicate inputs.</span></div>
+      <div><strong>Training files</strong><span class="muted">Reference Excel files used by the final pick step.</span></div>
+    </div>
+    <div class="grid two top-gap">
+      <div class="field span-2">
+        <label>Main classificator file</label>
+        <input name="classificator" list="xlsx-files" value="{{ settings.paths.classificator }}">
+      </div>
+      <div class="field span-2">
+        <label>Default training Excel files</label>
+        <textarea name="pick_training_xlsx" rows="4">{{ settings.paths.pick_training_xlsx }}</textarea>
+      </div>
+      <div class="field">
+        <label>Default test truth file</label>
+        <input name="pick_eval" list="xlsx-files" value="{{ settings.paths.pick_eval }}">
+      </div>
+      <div class="field">
+        <label>Default suggest input</label>
+        <input name="suggest_input" list="xlsx-files" value="{{ settings.paths.suggest_input }}">
+      </div>
+      <div class="field">
+        <label>Default pick input</label>
+        <input name="pick_input" list="xlsx-files" value="{{ settings.paths.pick_input }}">
+      </div>
+      <div class="field">
+        <label>Default suggest JSON checkpoint</label>
+        <input name="pick_suggest" list="json-files" value="{{ settings.paths.pick_suggest }}">
+      </div>
+    </div>
+  </section>
+
+  <section class="tab-panel span-2" data-tab-panel="checkpoint">
+    <div class="guide-list">
+      <div><strong>Checkpoint step</strong><span class="muted">These values control <code>suggest_codes.py</code> in the Classificator section.</span></div>
+    </div>
+    <div class="grid two top-gap">
+      <div class="field">
+        <label>Top N</label>
+        <input name="suggest_top_n" value="{{ settings.suggest.top_n }}">
+      </div>
+      <div class="field">
+        <label>Minimum score</label>
+        <input name="suggest_min_score" value="{{ settings.suggest.min_score }}">
+      </div>
+      <div class="field">
+        <label>Perfect score</label>
+        <input name="suggest_perfect_score" value="{{ settings.suggest.perfect_score }}">
+      </div>
+      <div class="field">
+        <label>Perfect gap</label>
+        <input name="suggest_perfect_gap" value="{{ settings.suggest.perfect_gap }}">
+      </div>
+    </div>
+  </section>
+
+  <section class="tab-panel span-2" data-tab-panel="pick">
+    <div class="guide-list">
+      <div><strong>Picker provider and models</strong><span class="muted">Only used by <code>pick_code_ollama.py</code>. Generator model choices are on the Generator page.</span></div>
+    </div>
+    <div class="grid three top-gap">
+      <div class="field">
+        <label>Main provider</label>
+        <select name="pick_provider">
+          {% for item in ['ollama', 'api'] %}
+            <option value="{{ item }}" {% if settings.pick.provider == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label>Verifier provider</label>
+        <select name="pick_change_verify_provider">
+          {% for item in ['ollama', 'api'] %}
+            <option value="{{ item }}" {% if settings.pick.change_verify_provider == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label>Picker main model</label>
+        <div class="model-picker">
+          <select name="pick_model" data-model-select data-provider-field="pick_provider" data-ollama-base-field="pick_base_url" data-api-base-field="pick_api_base_url" data-api-key-env-field="pick_api_key_env" data-current="{{ settings.pick.model }}">
+            {% if settings.pick.model %}<option value="{{ settings.pick.model }}" selected>{{ settings.pick.model }}</option>{% endif %}
+            <option value="">Load models...</option>
+          </select>
+          <button class="button button-small" type="button" data-refresh-models>Refresh</button>
+        </div>
+        <small data-model-status></small>
+      </div>
+      <div class="field">
+        <label>Picker verifier model</label>
+        <div class="model-picker">
+          <select name="pick_change_verify_model" data-model-select data-provider-field="pick_change_verify_provider" data-ollama-base-field="pick_base_url" data-api-base-field="pick_api_base_url" data-api-key-env-field="pick_api_key_env" data-current="{{ settings.pick.change_verify_model }}">
+            {% if settings.pick.change_verify_model %}<option value="{{ settings.pick.change_verify_model }}" selected>{{ settings.pick.change_verify_model }}</option>{% endif %}
+            <option value="">Load models...</option>
+          </select>
+          <button class="button button-small" type="button" data-refresh-models>Refresh</button>
+        </div>
+        <small data-model-status></small>
+      </div>
+      <div class="field">
+        <label>Ollama URL</label>
+        <input name="pick_base_url" value="{{ settings.pick.base_url }}">
+      </div>
+      <div class="field">
+        <label>API URL</label>
+        <input name="pick_api_base_url" value="{{ settings.pick.api_base_url }}">
+      </div>
+      <div class="field">
+        <label>API key env</label>
+        <input name="pick_api_key_env" value="{{ settings.pick.api_key_env }}">
+      </div>
+      <div class="field">
+        <label>Temperature</label>
+        <input name="pick_temperature" value="{{ settings.pick.temperature }}">
+      </div>
+      <div class="field">
+        <label>Timeout</label>
+        <input name="pick_timeout" value="{{ settings.pick.timeout }}">
+      </div>
+      <div class="field">
+        <label>Summary batch</label>
+        <input name="pick_summary_batch" value="{{ settings.pick.summary_batch }}">
+      </div>
+      <div class="field">
+        <label>Scan chunk size</label>
+        <input name="pick_scan_chunk_size" value="{{ settings.pick.scan_chunk_size }}">
+      </div>
+      <div class="field">
+        <label>Scan top per chunk</label>
+        <input name="pick_scan_top_per_chunk" value="{{ settings.pick.scan_top_per_chunk }}">
+      </div>
+      <div class="field">
+        <label>Select batch</label>
+        <input name="pick_select_batch" value="{{ settings.pick.select_batch }}">
+      </div>
+      <div class="field">
+        <label>Verify batch</label>
+        <input name="pick_verify_batch" value="{{ settings.pick.verify_batch }}">
+      </div>
+      <div class="field">
+        <label>Support top N</label>
+        <input name="pick_support_top_n" value="{{ settings.pick.support_top_n }}">
+      </div>
+      <div class="field">
+        <label>Candidate limit</label>
+        <input name="pick_candidate_limit" value="{{ settings.pick.candidate_limit }}">
+      </div>
+      <div class="field">
+        <label>Route top groups</label>
+        <input name="pick_route_top_groups" value="{{ settings.pick.route_top_groups }}">
+      </div>
+      <div class="field">
+        <label>Verify threshold</label>
+        <input name="pick_verify_threshold" value="{{ settings.pick.verify_threshold }}">
+      </div>
+      <div class="field">
+        <label>Clarity threshold</label>
+        <input name="pick_clarity_threshold" value="{{ settings.pick.clarity_threshold }}">
+      </div>
+      <div class="field checkbox-field">
+        <label><input type="checkbox" name="pick_skip_strong_support" {% if settings.pick.skip_strong_support %}checked{% endif %}> Skip strong support</label>
+      </div>
+      <div class="field">
+        <label>Skip support score</label>
+        <input name="pick_skip_support_score" value="{{ settings.pick.skip_support_score }}">
+      </div>
+      <div class="field">
+        <label>Skip support gap</label>
+        <input name="pick_skip_support_gap" value="{{ settings.pick.skip_support_gap }}">
+      </div>
+      <div class="field">
+        <label>Default pick row limit</label>
+        <input name="pick_limit" value="{{ settings.pick.limit }}">
+      </div>
+      <div class="field">
+        <label>Pipeline pick limit</label>
+        <input name="pipeline_pick_limit" value="{{ settings.pipeline.pick_limit }}">
+      </div>
+    </div>
+  </section>
+
+  <div class="actions span-2 sticky-actions">
+    <button class="button primary" type="submit">Save settings</button>
+  </div>
+</form>
+
+<datalist id="xlsx-files">
+  {% for item in xlsx_file_options %}<option value="{{ item }}">{% endfor %}
+</datalist>
+<datalist id="json-files">
+  {% for item in json_file_options %}<option value="{{ item }}">{% endfor %}
+</datalist>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='model-picker.js') }}"></script>
+<script>
+const tabButtons = document.querySelectorAll('[data-tab-target]');
+const tabPanels = document.querySelectorAll('[data-tab-panel]');
+
+function activateTab(name) {
+  tabButtons.forEach((button) => button.classList.toggle('active', button.dataset.tabTarget === name));
+  tabPanels.forEach((panel) => panel.classList.toggle('active', panel.dataset.tabPanel === name));
+}
+
+tabButtons.forEach((button) => button.addEventListener('click', () => activateTab(button.dataset.tabTarget)));
+window.initModelPickers();
+</script>
+{% endblock %}

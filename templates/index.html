@@ -1,0 +1,565 @@
+{% extends "base.html" %}
+{% from 'provider_fields.html' import chat_fields, ai_test_controls %}
+{% block navigation %}
+<nav class="page-nav" aria-label="Main sections">
+  <a class="{% if page == 'classification' %}active{% endif %}" href="/">Classification</a>
+  <a class="{% if page == 'generate' %}active{% endif %}" href="/?page=generate">Generate</a>
+  <a class="{% if page == 'settings' %}active{% endif %}" href="/?page=settings">Settings</a>
+</nav>
+{% endblock %}
+{% block content %}
+
+{% if page == 'classification' %}
+<section class="panel tasks-panel">
+  <div class="panel-copy">
+    <h2>Event log</h2>
+    {% if jobs %}
+    <form action="/jobs/clear" method="post" class="inline-form">
+      <button class="ghost small-button" type="submit">Clear</button>
+    </form>
+    {% endif %}
+  </div>
+  <div class="task-list">
+    {% for task in jobs %}
+    <a class="task-link" href="/jobs/{{ task.id }}">
+      <strong>{{ task.settings.title or task.kind }}</strong>
+      <span>{{ task.status }}</span>
+      <small>{{ task.updated_at }}</small>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="panel primary-panel">
+  <div class="panel-copy">
+    <h2>Classification</h2>
+    <p>Fill in the templates below.</p>
+    <div class="template-downloads">
+      <div class="template-card">
+        <strong>classificator.xlsx</strong>
+        <table>
+          <thead><tr><th>category</th><th>describing</th><th>note</th></tr></thead>
+          <tbody><tr><td>A001</td><td>Water leak</td><td>Plumbing</td></tr></tbody>
+        </table>
+        <a class="button ghost small-button" href="/templates/classificator.xlsx">Download template</a>
+      </div>
+      <div class="template-card">
+        <strong>input.xlsx</strong>
+        <table>
+          <thead><tr><th>description</th></tr></thead>
+          <tbody><tr><td>Pipe leaking under sink</td></tr></tbody>
+        </table>
+        <a class="button ghost small-button" href="/templates/input.xlsx">Download template</a>
+      </div>
+    </div>
+  </div>
+  <form action="/run" method="post" enctype="multipart/form-data" class="task-form">
+    <div class="fields">
+      <label>Classificator XLSX <span>{% if references.has_classificator %}Saved reference: <code>{{ references.classificator }}</code>{% else %}No saved classificator reference{% endif %}</span><input {% if not references.has_classificator %}required{% endif %} type="file" name="classificator_file" accept=".xlsx"></label>
+      <label>Expert examples XLSX <span>{% if references.has_training %}Saved references:{% for path in references.training %}<code>{{ path }}</code>{% endfor %}{% else %}No saved training references{% endif %}</span><input type="file" name="example_files" accept=".xlsx" multiple></label>
+      <label>Descriptions XLSX <span>Required. File without final codes.</span><input required type="file" name="target_file" accept=".xlsx"></label>
+      <label>Suggestion mode<select name="suggest_mode">
+        <option value="classic" selected>Classic</option>
+        <option value="all_candidates">All candidates</option>
+        <option value="pilot24">Evidence pilot — up to 24 codes</option>
+        <option value="pilot18">Evidence pilot — up to 18 codes</option>
+      </select></label>
+      <p>All candidates: the AI receives the whole codebook for every report. No expert examples or embeddings are used. Choose a model with enough context.</p>
+      <p>Pilot: only exact matches are automatic. Enable FastEmbed in Settings for local search of definitions and verified expert examples. Other rows need AI or remain blank for review.</p>
+    </div>
+    <details class="settings"><summary>AI settings for this task</summary>
+      {{ chat_fields(defaults, providers, profiles, task=true) }}
+    </details>
+    <button>Start</button>
+  </form>
+</section>
+{% endif %}
+
+{% if page == 'generate' %}
+<section class="panel">
+  <div class="panel-copy">
+    <h2>Generate examples</h2>
+    <p>Generate additional training data for the classificator.<br>Fill in the templates below.</p>
+    <div class="template-downloads">
+      <div class="template-card">
+        <strong>classificator.xlsx</strong>
+        <table>
+          <thead><tr><th>category</th><th>describing</th><th>note</th></tr></thead>
+          <tbody><tr><td>A001</td><td>Water leak</td><td>Plumbing</td></tr></tbody>
+        </table>
+        <a class="button ghost small-button" href="/templates/classificator.xlsx">Download template</a>
+      </div>
+      <div class="template-card">
+        <strong>expert.xlsx</strong>
+        <table>
+          <thead><tr><th>code</th><th>description</th></tr></thead>
+          <tbody><tr><td>A001</td><td>Pipe leaking under sink</td></tr></tbody>
+        </table>
+        <a class="button ghost small-button" href="/templates/expert.xlsx">Download template</a>
+      </div>
+      <div class="template-card">
+        <strong>service.xlsx</strong>
+        <p>Get this file from the Service data section.</p>
+      </div>
+    </div>
+  </div>
+  <form action="/generate" method="post" enctype="multipart/form-data" class="task-form">
+    <div class="fields compact">
+      <label>Classificator XLSX <span>{% if references.has_classificator %}Saved reference: <code>{{ references.classificator }}</code>{% else %}No saved classificator reference{% endif %}</span><input {% if not references.has_classificator %}required{% endif %} type="file" name="classificator_file" accept=".xlsx"></label>
+      <label>Expert examples XLSX <span>{% if references.has_training %}Saved references:{% for path in references.training %}<code>{{ path }}</code>{% endfor %}{% else %}No saved training references{% endif %}</span><input type="file" name="example_files" accept=".xlsx" multiple></label>
+      <label>Service data XLSX <span>Optional. Includes creating examples with additional information.</span><input type="file" name="service_data_file" accept=".xlsx"></label>
+      <label>Duplicates per code<input name="duplicates_per_code" value="1"></label>
+    </div>
+    <details class="settings"><summary>AI settings for this task</summary>
+      {{ chat_fields(defaults, providers, profiles, task=true, no_ai='No AI: template') }}
+    </details>
+    <button class="ghost">Generate XLSX files</button>
+  </form>
+</section>
+
+<section class="panel">
+  <div class="panel-copy">
+    <h2>Service data</h2>
+    <p>Separate room numbers, service numbers and other technical noise from expert descriptions.</p>
+  </div>
+  <form action="/service-data" method="post" enctype="multipart/form-data" class="task-form">
+    <div class="fields compact">
+      <label>Classificator XLSX <span>{% if references.has_classificator %}Saved reference: <code>{{ references.classificator }}</code>{% else %}No saved classificator reference{% endif %}</span><input {% if not references.has_classificator %}required{% endif %} type="file" name="classificator_file" accept=".xlsx"></label>
+      <label>Input Expert XLSX <span>Codes and descriptions with service data.</span><input required type="file" name="service_expert_file" accept=".xlsx"></label>
+      <label>Clean examples XLSX <span>Optional examples without service data.</span><input type="file" name="clean_examples_file" accept=".xlsx"></label>
+    </div>
+    <details class="settings"><summary>AI settings for this task</summary>
+      {{ chat_fields(defaults, providers, profiles, task=true, no_ai='No AI: fallback') }}
+    </details>
+    <button class="ghost">Separate data</button>
+  </form>
+</section>
+
+<section class="panel">
+  <div class="panel-copy">
+    <h2>Merge examples</h2>
+    <p>Merge examples into one xlsx file with noise and duplicate rows considered.</p>
+  </div>
+  <form action="/training/clean" method="post" enctype="multipart/form-data" class="task-form">
+    <div class="fields compact">
+      <label>Classificator XLSX <span>{% if references.has_classificator %}Saved reference: <code>{{ references.classificator }}</code>{% else %}Optional. Upload to find unknown codes.{% endif %}</span><input type="file" name="classificator_file" accept=".xlsx"></label>
+      <label>All examples XLSX <span>Upload all files to unite and clean.</span><input required type="file" name="clean_example_files" accept=".xlsx" multiple></label>
+    </div>
+    <button class="ghost clean-action">Clean</button>
+  </form>
+</section>
+
+<section class="panel">
+  <div class="panel-copy">
+    <h2>Check quality</h2>
+    <p>Compare expert data with the classificator result and calculate accuracy.</p>
+  </div>
+  <form action="/test" method="post" enctype="multipart/form-data" class="task-form">
+    <div class="fields compact two">
+      <label>Expert XLSX<input required type="file" name="expected_file" accept=".xlsx"></label>
+      <label>Classificator XLSX<input required type="file" name="predicted_file" accept=".xlsx"></label>
+    </div>
+    <details class="settings"><summary>AI settings for this task</summary>
+      {{ chat_fields(defaults, providers, profiles, task=true) }}
+    </details>
+    <button class="ghost">Show accuracy</button>
+  </form>
+</section>
+{% endif %}
+
+{% if page == 'settings' %}
+<section class="panel settings-panel">
+  <div class="panel-copy">
+    <h2>Settings</h2>
+  </div>
+  <div class="settings-stack">
+    {% include 'provider_guide.html' %}
+    <form action="/settings/ai" method="post" class="ai-settings-form">
+      <section class="settings-group" aria-labelledby="chat-settings-heading">
+        <h3 id="chat-settings-heading">AI</h3>
+        {{ chat_fields(defaults, providers, profiles) }}
+        {{ ai_test_controls() }}
+      </section>
+      <section class="settings-group" aria-labelledby="embedding-settings-heading">
+        <h3 id="embedding-settings-heading">Embedding search</h3>
+        <p class="embedding-intro">Choose a provider and an embedding model. Test with fictional examples, then enable search and save.</p>
+        <div class="settings-grid">
+          <label>Embedding backend
+            <select name="embedding_backend">
+              {% for name, preset in embedding_providers.items() %}
+                {% set profile = embedding_profiles[name] %}
+                <option value="{{ name }}" {% if defaults.embedding_backend == name %}selected{% endif %}
+                        data-url="{{ profile.embedding_base_url }}" data-model="{{ profile.embedding_model }}"
+                        data-key-env="{{ profile.embedding_api_key_env }}" data-key-saved="{{ profile.key_saved }}"
+                        data-protocol="{{ preset.protocol }}" data-editable-url="{{ 'true' if preset.editable_url else 'false' }}">{{ preset.label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>Embedding model<input name="embedding_model" value="{{ defaults.embedding_model }}" spellcheck="false"></label>
+          <label class="embedding-url">Embedding base URL<input name="embedding_base_url" value="{{ defaults.embedding_base_url }}" type="url" placeholder="https://provider.example/v1"></label>
+          <label class="embedding-api-setting">Embedding API key
+            <input name="embedding_api_key" type="password" autocomplete="new-password" spellcheck="false" aria-describedby="embedding-key-hint">
+            <small id="embedding-key-hint">Paste a key here or set its environment variable below.</small>
+          </label>
+          <label class="embedding-api-setting">Embedding API key environment variable
+            <input name="embedding_api_key_env" value="{{ defaults.embedding_api_key_env }}" placeholder="OPENAI_API_KEY" spellcheck="false">
+            <small>Optional if you paste a key. Enter the variable name, not the key itself.</small>
+          </label>
+          <label class="embedding-forget-key" hidden>
+            <input type="checkbox" name="embedding_clear_key" value="1" disabled> Forget saved embedding key on save
+          </label>
+          <label>Embedding min similarity<input type="number" name="embedding_min_similarity" min="0" max="1" step="0.01" value="{{ defaults.embedding_min_similarity }}"></label>
+          <label>Embedding extra candidates<input type="number" name="embedding_max_candidates" min="0" step="1" value="{{ defaults.embedding_max_candidates }}"></label>
+        </div>
+        <div class="settings-actions">
+          <button type="button" class="ghost" id="embedding-test-button" data-url="{{ url_for('test_embedding_settings_route') }}">Test embedding search</button>
+          <span id="embedding-test-status" class="inline-status" role="status"></span>
+        </div>
+        <p>The test does not save settings or use your uploaded files.</p>
+        <div id="embedding-test-details" hidden>
+          <p><strong>Provider:</strong> <span id="embedding-test-provider"></span> · <strong>Embedding model:</strong> <code id="embedding-test-model"></code></p>
+          <p><strong>Connection:</strong> <span id="embedding-test-connection"></span> <code id="embedding-test-error"></code></p>
+          <div id="embedding-test-retrieval" hidden>
+            <p><strong>Demo query:</strong> <span id="embedding-test-query"></span></p>
+            <p><strong>Expected code:</strong> <code id="embedding-test-expected"></code> · <strong>Embedding min similarity</strong>: <code id="embedding-test-threshold"></code></p>
+            <ul id="embedding-test-matches"></ul>
+          </div>
+        </div>
+        <div class="embedding-activation">
+          <label>Enable embedding search
+            <select name="embedding_enabled">
+              {% set search_enabled = defaults.embedding_enabled|lower in ['true', '1', 'yes', 'on'] %}
+              <option value="false" {% if not search_enabled %}selected{% endif %}>Disabled</option>
+              <option value="true" {% if search_enabled %}selected{% endif %}>Enabled</option>
+            </select>
+          </label>
+          <p id="embedding-disabled-hint">Testing works while search is disabled. Enable it and save to use it in Classification.</p>
+          <p id="embedding-budget-hint" class="embedding-warning" role="status" hidden>Zero extra candidates means classification will not use embeddings.</p>
+        </div>
+      </section>
+      <section class="settings-group" aria-labelledby="accuracy-settings-heading">
+      <h3 id="accuracy-settings-heading">Accuracy tuning</h3>
+      <div class="settings-grid">
+        <label>Confidence threshold<input type="number" name="confidence_threshold" min="0" max="1" step="0.01" value="{{ defaults.confidence_threshold }}"></label>
+        <label>Example boost<input type="number" name="example_boost" min="1" step="0.05" value="{{ defaults.example_boost }}"></label>
+        <label>Max candidates<input type="number" name="max_candidates" min="1" step="1" value="{{ defaults.max_candidates }}"></label>
+      </div>
+      </section>
+      <div class="settings-actions"><button type="submit">Save AI settings</button></div>
+    </form>
+
+    <div class="reference-list">
+      <h3>References</h3>
+      <div class="reference-row">
+        <span>Classificator</span>
+        {% if references.has_classificator %}
+          <code>{{ references.classificator }}</code>
+          <form action="/references/clear" method="post" class="inline-form">
+            <input type="hidden" name="target" value="classificator">
+            <button class="ghost small-button" type="submit">Clear classificator reference</button>
+          </form>
+        {% else %}
+          <code>No saved classificator reference</code>
+        {% endif %}
+      </div>
+      <form action="/references/save" method="post" enctype="multipart/form-data" class="reference-save-form">
+        <input type="hidden" name="target" value="classificator">
+        <label>Classificator XLSX<input required type="file" name="classificator_file" accept=".xlsx"></label>
+        <button class="ghost small-button" type="submit">Save classificator reference</button>
+      </form>
+      <div class="reference-row">
+        <span>Training examples</span>
+        {% if references.has_training %}
+          <span>{% for path in references.training %}<code>{{ path }}</code>{% endfor %}</span>
+          <form action="/references/clear" method="post" class="inline-form">
+            <input type="hidden" name="target" value="training">
+            <button class="ghost small-button" type="submit">Clear training references</button>
+          </form>
+        {% else %}
+          <code>No saved training references</code>
+        {% endif %}
+      </div>
+      <form action="/references/save" method="post" enctype="multipart/form-data" class="reference-save-form">
+        <input type="hidden" name="target" value="training">
+        <label>Examples XLSX<input required type="file" name="training_files" accept=".xlsx" multiple></label>
+        <button class="ghost small-button" type="submit">Save examples references</button>
+      </form>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<script>
+function toggleFields(form, selector, show) {
+  for (const label of form.querySelectorAll(selector)) {
+    label.hidden = !show;
+    label.querySelector('input').disabled = !show;
+  }
+}
+for (const picker of document.querySelectorAll('.provider-select')) {
+  const form = picker.form;
+  const modelInput = form.elements.namedItem('model');
+  const codexPicker = form.querySelector('.codex-model-picker');
+  const codexSelect = form.querySelector('.codex-model-select');
+  const codexActions = form.querySelector('.codex-model-actions');
+  const codexLoad = form.querySelector('.codex-load-models');
+  const codexStatus = form.querySelector('.codex-model-status');
+  const codexVersion = form.querySelector('.codex-version');
+  const aiTestButton = form.querySelector('.ai-test-button');
+  const aiTestResult = form.querySelector('.ai-test-result');
+  const chatFields = ['provider', 'api_base_url', 'model', 'api_key', 'api_key_env', 'ollama_base_url', 'ollama_model'];
+  let settingsRevision = 0;
+  const resetAiTest = () => {
+    settingsRevision++;
+    aiTestResult.textContent = '';
+    aiTestResult.dataset.ok = '';
+  };
+  const translate = () => window.applyLanguage?.(document.documentElement.lang);
+  let providerRevision = 0;
+  const sync = (changed = false) => {
+    const option = picker.selectedOptions[0];
+    const local = picker.value === 'ollama';
+    const codexCLI = option.dataset.protocol === 'codex_cli';
+    const model = !local && !['none', 'base'].includes(picker.value);
+    toggleFields(form, '.chat-model', model);
+    toggleFields(form, '.api-setting', model && !codexCLI);
+    toggleFields(form, '.chat-endpoint', model && option.dataset.editableUrl === 'true');
+    toggleFields(form, '.ollama-setting', local);
+    form.querySelector('.codex-cli-hint').hidden = !codexCLI;
+    codexActions.hidden = !codexCLI;
+    if (changed) {
+      providerRevision++;
+      codexPicker.hidden = true;
+      codexSelect.replaceChildren();
+      codexStatus.textContent = '';
+      codexStatus.dataset.ok = '';
+      codexVersion.hidden = true;
+      form.elements.namedItem('api_key').value = '';
+      if (model) {
+        form.elements.namedItem('api_base_url').value = option.dataset.url;
+        modelInput.value = option.dataset.model;
+        form.elements.namedItem('api_key_env').value = option.dataset.keyEnv;
+      }
+    }
+  };
+  sync();
+  picker.addEventListener('change', () => sync(true));
+  const updateCodexSelection = () => {
+    const manual = codexSelect.selectedOptions[0]?.dataset.manual === 'true';
+    if (!manual) modelInput.value = codexSelect.value;
+    // Keep the hidden input enabled so both a picked model and the blank default are submitted.
+    modelInput.closest('label').hidden = !manual;
+  };
+  codexSelect.addEventListener('change', () => {
+    updateCodexSelection();
+    resetAiTest();
+  });
+  codexLoad.addEventListener('click', async () => {
+    const revision = providerRevision;
+    codexLoad.disabled = true;
+    codexStatus.textContent = 'Loading Codex models…';
+    codexStatus.dataset.ok = '';
+    translate();
+    try {
+      const response = await fetch(codexLoad.dataset.url, {method: 'POST'});
+      const data = await response.json();
+      if (revision !== providerRevision) return;
+      if (!data.ok) {
+        codexStatus.textContent = data.message;
+        codexStatus.dataset.ok = 'false';
+        return;
+      }
+      const options = document.createDocumentFragment();
+      const listed = new Option('Use Codex default', '');
+      const defaultModel = data.models.find(model => model.is_default);
+      if (defaultModel) listed.title = defaultModel.name;
+      options.append(listed);
+      for (const model of data.models) {
+        const option = new Option(model.name, model.id);
+        option.title = model.id;
+        options.append(option);
+      }
+      const manual = new Option('Enter model ID manually', '__manual__');
+      manual.dataset.manual = 'true';
+      options.append(manual);
+      const previous = modelInput.value.trim();
+      codexSelect.replaceChildren(options);
+      if (previous && !data.models.some(model => model.id === previous)) manual.selected = true;
+      else codexSelect.value = previous;
+      updateCodexSelection();
+      codexPicker.hidden = false;
+      codexVersion.querySelector('.codex-version-value').textContent = data.cli_version || '';
+      codexVersion.hidden = !data.cli_version;
+      codexStatus.textContent = data.models.length ? 'Codex models loaded.' : 'Codex returned no models. You can still use the default or enter an ID.';
+      codexStatus.dataset.ok = data.models.length ? 'true' : 'warning';
+    } catch (error) {
+      if (revision === providerRevision) {
+        codexStatus.textContent = 'Could not load Codex models. Update Codex CLI or enter a model ID manually.';
+        codexStatus.dataset.ok = 'false';
+      }
+    } finally {
+      codexLoad.disabled = false;
+      translate();
+    }
+  });
+  const endpoint = form.elements.namedItem('api_base_url');
+  endpoint.addEventListener('change', () => {
+    const option = picker.selectedOptions[0];
+    if (endpoint.value.trim().replace(/\/+$/, '') !== (option.dataset.url || '').replace(/\/+$/, '')) {
+      const env = form.elements.namedItem('api_key_env');
+      if (env.value === option.dataset.keyEnv) env.value = '';
+    }
+  });
+  const invalidateAiTest = event => {
+    if (chatFields.includes(event.target.name)) resetAiTest();
+  };
+  form.addEventListener('input', invalidateAiTest);
+  form.addEventListener('change', invalidateAiTest);
+  aiTestButton.addEventListener('click', async () => {
+    const revision = settingsRevision;
+    aiTestButton.disabled = true;
+    aiTestResult.textContent = 'Testing...';
+    aiTestResult.dataset.ok = '';
+    translate();
+    try {
+      // Do not include spreadsheet uploads, embeddings, or unrelated form fields.
+      const body = new FormData();
+      for (const name of chatFields) {
+        const field = form.elements.namedItem(name);
+        if (!field.disabled) body.set(name, field.value);
+      }
+      const response = await fetch(aiTestButton.dataset.url, {method: 'POST', body});
+      if (!response.ok) throw new Error('AI test request failed');
+      const data = await response.json();
+      if (revision !== settingsRevision) return;
+      aiTestResult.textContent = data.message || (data.ok ? 'AI response OK' : 'AI test failed');
+      aiTestResult.dataset.ok = data.ok ? 'true' : 'false';
+    } catch (error) {
+      if (revision === settingsRevision) {
+        aiTestResult.textContent = 'AI test failed';
+        aiTestResult.dataset.ok = 'false';
+      }
+    } finally {
+      aiTestButton.disabled = false;
+      translate();
+    }
+  });
+}
+const embeddingBackend = document.querySelector('[name="embedding_backend"]');
+let embeddingRevision = 0;
+if (embeddingBackend) {
+  const form = embeddingBackend.form;
+  const fields = form.elements;
+  const url = fields.namedItem('embedding_base_url');
+  const model = fields.namedItem('embedding_model');
+  const key = fields.namedItem('embedding_api_key');
+  const keyEnv = fields.namedItem('embedding_api_key_env');
+  const forget = fields.namedItem('embedding_clear_key');
+  const enabled = fields.namedItem('embedding_enabled');
+  const budget = fields.namedItem('embedding_max_candidates');
+  const applyLang = () => window.applyLanguage?.(document.documentElement.lang);
+  const normalizeUrl = value => (value || '').trim().replace(/\/+$/, '');
+  const keyState = () => {
+    const option = embeddingBackend.selectedOptions[0];
+    const sameEndpoint = normalizeUrl(url.value) === normalizeUrl(option.dataset.url);
+    const hasKey = option.dataset.protocol === 'embeddings' && sameEndpoint && option.dataset.keySaved === 'true';
+    if (!hasKey) forget.checked = false;
+    toggleFields(form, '.embedding-forget-key', hasKey);
+    document.getElementById('embedding-key-hint').textContent = hasKey && !forget.checked
+      ? 'A key is saved for this endpoint. Leave blank to keep it.'
+      : 'Paste a key here or set its environment variable below.';
+    applyLang();
+  };
+  const controls = (changed = false) => {
+    const option = embeddingBackend.selectedOptions[0];
+    toggleFields(form, '.embedding-url', option.dataset.protocol !== 'fastembed');
+    toggleFields(form, '.embedding-api-setting', option.dataset.protocol === 'embeddings');
+    url.readOnly = option.dataset.editableUrl !== 'true';
+    if (changed) {
+      [url.value, model.value, keyEnv.value] = [option.dataset.url, option.dataset.model, option.dataset.keyEnv];
+      key.value = '';
+      forget.checked = false;
+    }
+    keyState();
+  };
+  const activationWarnings = () => {
+    document.getElementById('embedding-disabled-hint').hidden = enabled.value === 'true';
+    document.getElementById('embedding-budget-hint').hidden = budget.value !== '0';
+  };
+  controls();
+  activationWarnings();
+  embeddingBackend.addEventListener('change', () => controls(true));
+  url.addEventListener('change', () => {
+    const option = embeddingBackend.selectedOptions[0];
+    if (normalizeUrl(url.value) !== normalizeUrl(option.dataset.url) && keyEnv.value === option.dataset.keyEnv) keyEnv.value = '';
+    keyState();
+  });
+  forget.addEventListener('change', keyState);
+  enabled.addEventListener('change', activationWarnings);
+  budget.addEventListener('input', activationWarnings);
+  const invalidate = event => {
+    if (!event.target.name?.startsWith('embedding_') || [enabled, budget].includes(event.target)) return;
+    embeddingRevision++;
+    document.getElementById('embedding-test-details').hidden = true;
+    const status = document.getElementById('embedding-test-status');
+    status.textContent = '';
+    status.dataset.ok = '';
+  };
+  form.addEventListener('input', invalidate);
+  form.addEventListener('change', invalidate);
+}
+const embeddingTestButton = document.getElementById('embedding-test-button');
+if (embeddingTestButton) {
+  embeddingTestButton.addEventListener('click', async () => {
+    const byId = id => document.getElementById(`embedding-test-${id}`);
+    const status = byId('status');
+    const details = byId('details');
+    const form = embeddingTestButton.closest('form');
+    const revision = embeddingRevision;
+    const body = new FormData();
+    for (const name of ['embedding_backend', 'embedding_base_url', 'embedding_model', 'embedding_api_key', 'embedding_api_key_env', 'embedding_clear_key', 'embedding_min_similarity']) {
+      const field = form.elements.namedItem(name);
+      if (!field.disabled && (field.type !== 'checkbox' || field.checked)) body.set(name, field.value);
+    }
+    const translate = () => window.applyLanguage?.(document.documentElement.lang);
+    embeddingTestButton.disabled = true;
+    details.hidden = true;
+    status.textContent = 'Testing...';
+    status.dataset.ok = '';
+    translate();
+    try {
+      const response = await fetch(embeddingTestButton.dataset.url, { method: 'POST', body });
+      if (!response.ok) throw new Error('Embedding test request failed');
+      const result = await response.json();
+      if (revision !== embeddingRevision) return;
+      status.textContent = result.message;
+      status.dataset.ok = result.ok ? 'true' : result.connection_ok ? 'warning' : 'false';
+      byId('provider').textContent = result.provider || 'not set';
+      byId('model').textContent = result.model || 'not set';
+      byId('connection').textContent = result.connection_ok ? 'Passed' : 'Failed';
+      byId('error').textContent = result.error_type || '';
+      byId('retrieval').hidden = !result.query;
+      if (result.query) {
+        byId('query').textContent = result.query;
+        byId('expected').textContent = result.expected_code;
+        byId('threshold').textContent = result.threshold;
+        byId('matches').replaceChildren(...result.matches.map(match => {
+          const item = document.createElement('li');
+          item.textContent = `${match.code} · ${match.text} (${match.score.toFixed(3)})`;
+          return item;
+        }));
+      }
+      details.hidden = false;
+    } catch (error) {
+      if (revision === embeddingRevision) {
+        status.textContent = 'Embedding search test failed.';
+        status.dataset.ok = 'false';
+      }
+    } finally {
+      embeddingTestButton.disabled = false;
+      translate();
+    }
+  });
+}
+</script>
+{% endblock %}

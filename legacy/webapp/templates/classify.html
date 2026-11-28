@@ -1,0 +1,158 @@
+{% extends 'base.html' %}
+{% block title %}Classificator · Code Classificator{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <div class="eyebrow">classificator</div>
+    <h2>Run classification in 2 steps</h2>
+    <p class="muted">First run the checkpoint with <code>suggest_codes.py</code>. Then use its JSON result in <code>pick_code_ollama.py</code> for the final code.</p>
+  </div>
+</section>
+
+<section class="grid two">
+  <article class="panel soft-card">
+    <div class="eyebrow">current suggest settings</div>
+    <h3>Checkpoint defaults from Settings</h3>
+    <div class="guide-list top-gap">
+      <div><strong>Top N</strong><span class="muted">{{ settings.suggest.top_n }}</span></div>
+      <div><strong>Min score</strong><span class="muted">{{ settings.suggest.min_score }}</span></div>
+      <div><strong>Perfect score / gap</strong><span class="muted">{{ settings.suggest.perfect_score }} / {{ settings.suggest.perfect_gap }}</span></div>
+    </div>
+  </article>
+  <article class="panel soft-card">
+    <div class="eyebrow">current pick settings</div>
+    <h3>Final pick defaults from Settings</h3>
+    <div class="guide-list top-gap">
+      <div><strong>Provider</strong><span class="muted">{{ settings.pick.provider }}</span></div>
+      <div><strong>Main model</strong><span class="muted">{{ settings.pick.model }}</span></div>
+      <div><strong>Verifier model</strong><span class="muted">{{ settings.pick.change_verify_model }}</span></div>
+    </div>
+  </article>
+</section>
+
+<form class="panel form-grid simple-form" method="post" enctype="multipart/form-data">
+  <input type="hidden" name="step" value="suggest">
+  <div class="hint-card span-2">
+    <strong>Step 1 · Checkpoint</strong>
+    This step finds the most likely candidate codes and saves a JSON checkpoint.
+  </div>
+
+  <div class="field span-2 upload-field">
+    <label>Upload descriptions Excel file</label>
+    <input type="file" name="input_upload" accept=".xlsx">
+  </div>
+  <div class="field span-2">
+    <label>Or choose descriptions file already on the server</label>
+    <input name="input" list="xlsx-files" value="{{ values.input }}" placeholder="example: input_v1.xlsx">
+  </div>
+
+  <div class="field span-2 upload-field">
+    <label>Upload code list Excel file</label>
+    <input type="file" name="classificator_upload" accept=".xlsx">
+  </div>
+  <div class="field span-2">
+    <label>Or choose code list file already on the server</label>
+    <input name="classificator" list="xlsx-files" value="{{ values.classificator }}" placeholder="example: classificator.xlsx">
+  </div>
+
+  <details class="advanced-card span-2">
+    <summary>Optional checkpoint output file</summary>
+    <div class="advanced-body grid two">
+      <div class="field span-2">
+        <label>Custom checkpoint JSON path</label>
+        <input name="output" list="json-files" value="{{ values.output or '' }}" placeholder="leave blank for automatic file name">
+      </div>
+    </div>
+  </details>
+
+  <div class="actions span-2 sticky-actions">
+    <button class="button primary" type="submit">Run checkpoint suggestions</button>
+  </div>
+</form>
+
+<form class="panel form-grid simple-form top-section-gap" method="post" enctype="multipart/form-data">
+  <input type="hidden" name="step" value="pick">
+  <div class="hint-card span-2">
+    <strong>Step 2 · Final pick</strong>
+    Use the checkpoint JSON from step 1 and the app will choose the final code with <code>pick_code_ollama.py</code>.
+  </div>
+
+  <div class="field span-2 upload-field">
+    <label>Upload descriptions Excel file</label>
+    <input type="file" name="input_upload" accept=".xlsx">
+  </div>
+  <div class="field span-2">
+    <label>Or choose descriptions file already on the server</label>
+    <input name="input" list="xlsx-files" value="{{ values.input }}" placeholder="example: input_v1.xlsx">
+  </div>
+
+  <div class="field span-2 upload-field">
+    <label>Upload code list Excel file</label>
+    <input type="file" name="classificator_upload" accept=".xlsx">
+  </div>
+  <div class="field span-2">
+    <label>Or choose code list file already on the server</label>
+    <input name="classificator" list="xlsx-files" value="{{ values.classificator }}" placeholder="example: classificator.xlsx">
+  </div>
+
+  <div class="field span-2 upload-field">
+    <label>Upload checkpoint JSON from step 1</label>
+    <input type="file" name="suggest_upload" accept=".json">
+  </div>
+  <div class="field span-2">
+    <label>Or choose checkpoint JSON already on the server</label>
+    <input name="suggest" list="json-files" value="{{ values.suggest }}" placeholder="example: webapp/data/outputs/suggest_....json">
+    <small>If you just ran step 1, use the produced suggest JSON here.</small>
+  </div>
+
+  <details class="advanced-card span-2">
+    <summary>Optional test and reference files</summary>
+    <div class="advanced-body grid two">
+      <div class="field span-2">
+        <label>Reference training Excel files</label>
+        <textarea name="training_xlsx" rows="4">{{ values.training_xlsx }}</textarea>
+        <small>One path per line.</small>
+      </div>
+      <div class="field span-2 upload-field">
+        <label>Upload evaluation Excel file</label>
+        <input type="file" name="eval_upload" accept=".xlsx">
+      </div>
+      <div class="field span-2">
+        <label>Or choose evaluation file already on the server</label>
+        <input name="eval_xlsx" list="xlsx-files" value="{{ values.eval_xlsx }}">
+      </div>
+      <div class="field span-2">
+        <label>Custom final JSON path</label>
+        <input name="pick_output" list="json-files" value="{{ values.pick_output or '' }}" placeholder="leave blank for automatic file name">
+      </div>
+      <div class="field span-2">
+        <label>Custom cache JSONL path</label>
+        <input name="pick_cache" value="{{ values.pick_cache or '' }}" placeholder="leave blank for automatic cache file name">
+      </div>
+    </div>
+  </details>
+
+  <div class="actions span-2 sticky-actions">
+    <button class="button primary" type="submit">Run final pick</button>
+  </div>
+</form>
+
+<section class="panel top-section-gap">
+  <div class="panel-head">
+    <h3>Technical script pages for this section</h3>
+    <span class="pill">optional</span>
+  </div>
+  <p class="muted">If you want to run the same two steps separately with more manual control, use these pages:</p>
+  <div class="inline-actions wrap top-gap">
+    <a class="chip-link" href="{{ url_for('suggest_view') }}">Suggest only page</a>
+    <a class="chip-link" href="{{ url_for('pick_view') }}">Pick only page</a>
+  </div>
+</section>
+
+<datalist id="xlsx-files">
+  {% for item in xlsx_file_options %}<option value="{{ item }}">{% endfor %}
+</datalist>
+<datalist id="json-files">
+  {% for item in json_file_options %}<option value="{{ item }}">{% endfor %}
+</datalist>
+{% endblock %}

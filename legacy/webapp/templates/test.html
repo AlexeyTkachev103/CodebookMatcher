@@ -1,0 +1,196 @@
+{% extends 'base.html' %}
+{% block title %}Test · Code Classificator{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <div class="eyebrow">test</div>
+    <h2>Compare original data with picked result</h2>
+    <p class="muted">Choose the picked result JSON and the original labeled Excel file to see accuracy, mismatches, and row-by-row comparison.</p>
+  </div>
+</section>
+
+<form class="panel form-grid simple-form" method="post" enctype="multipart/form-data">
+  <div class="hint-card span-2">
+    <strong>What this page does</strong>
+    It compares the picked result from this project against the original labeled data and shows how accurate the final codes are.
+  </div>
+
+  <div class="field span-2 upload-field">
+    <label>Upload picked result JSON</label>
+    <input type="file" name="result_upload" accept=".json">
+  </div>
+  <div class="field span-2">
+    <label>Or choose picked result JSON already on the server</label>
+    <input name="result_json" list="json-files" value="{{ values.result_json }}" placeholder="example: webapp/data/outputs/pick_....json">
+  </div>
+
+  <div class="field span-2 upload-field">
+    <label>Upload original labeled Excel file</label>
+    <input type="file" name="truth_upload" accept=".xlsx">
+  </div>
+  <div class="field span-2">
+    <label>Or choose original labeled Excel file already on the server</label>
+    <input name="truth_xlsx" list="xlsx-files" value="{{ values.truth_xlsx }}" placeholder="example: training/expert.xlsx">
+  </div>
+
+  <details class="advanced-card span-2">
+    <summary>Optional advanced test setting</summary>
+    <div class="advanced-body grid two">
+      <div class="field span-2">
+        <label>Truth code column name</label>
+        <input name="truth_code_column" value="{{ values.truth_code_column }}" placeholder="leave blank for automatic detection">
+      </div>
+    </div>
+  </details>
+
+  <div class="actions span-2 sticky-actions">
+    <button class="button primary" type="submit">Run test comparison</button>
+  </div>
+</form>
+
+{% if report %}
+<section class="grid three top-section-gap">
+  <article class="panel stat-card soft-card">
+    <div class="eyebrow">final accuracy</div>
+    <h3>{{ report.summary.final_accuracy_percent if report.summary.final_accuracy_percent is not none else '—' }}%</h3>
+  </article>
+  <article class="panel stat-card soft-card">
+    <div class="eyebrow">baseline accuracy</div>
+    <h3>{{ report.summary.baseline_accuracy_percent if report.summary.baseline_accuracy_percent is not none else '—' }}%</h3>
+  </article>
+  <article class="panel stat-card soft-card">
+    <div class="eyebrow">mismatches</div>
+    <h3>{{ report.summary.mismatches }}</h3>
+  </article>
+</section>
+
+<section class="grid two top-section-gap">
+  <article class="panel">
+    <div class="panel-head">
+      <h3>Summary</h3>
+      <span class="pill">report</span>
+    </div>
+    <div class="guide-list">
+      <div><strong>Compared rows</strong><span class="muted">{{ report.summary.comparable_rows }}</span></div>
+      <div><strong>Result rows</strong><span class="muted">{{ report.summary.result_rows }}</span></div>
+      <div><strong>Truth rows</strong><span class="muted">{{ report.summary.truth_rows }}</span></div>
+      <div><strong>Clear rows</strong><span class="muted">{{ report.summary.clear_rows }}</span></div>
+      <div><strong>Clear accuracy</strong><span class="muted">{{ report.summary.clear_accuracy_percent if report.summary.clear_accuracy_percent is not none else '—' }}%</span></div>
+      <div><strong>Rows without truth</strong><span class="muted">{{ report.summary.rows_without_truth }}</span></div>
+    </div>
+  </article>
+
+  <article class="panel">
+    <div class="panel-head">
+      <h3>First matching rows</h3>
+      <span class="pill">{{ report.matches|length }}</span>
+    </div>
+    <table class="table compact">
+      <thead>
+        <tr><th>Row</th><th>Truth</th><th>Final</th><th>Confidence</th></tr>
+      </thead>
+      <tbody>
+        {% for row in report.matches[:20] %}
+          <tr class="row-match">
+            <td>{{ row.input_excel_row }}</td>
+            <td>{{ row.truth_code }}</td>
+            <td>{{ row.final_code }}</td>
+            <td>{{ row.final_confidence if row.final_confidence is not none else '—' }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="4" class="muted">No matching rows to show.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </article>
+</section>
+
+<section class="panel top-section-gap">
+  <div class="panel-head">
+    <h3>Mismatches</h3>
+    <span class="pill">{{ report.mismatches|length }}</span>
+  </div>
+  <table class="table compact">
+    <thead>
+      <tr>
+        <th>Row</th>
+        <th>Truth code</th>
+        <th>Baseline</th>
+        <th>Final code</th>
+        <th>Confidence</th>
+        <th>Clarity</th>
+        <th>Description</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in report.mismatches %}
+        <tr class="row-mismatch">
+          <td>{{ row.input_excel_row }}</td>
+          <td>{{ row.truth_code }}</td>
+          <td>{{ row.baseline_code or '—' }}</td>
+          <td>{{ row.final_code or '—' }}</td>
+          <td>{{ row.final_confidence if row.final_confidence is not none else '—' }}</td>
+          <td>{{ row.clarity or '—' }}</td>
+          <td>{{ row.description }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="muted">No mismatches found.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="panel top-section-gap">
+  <div class="panel-head">
+    <h3>Row-by-row comparison</h3>
+    <span class="pill">{{ report.rows|length }}</span>
+  </div>
+  <table class="table compact">
+    <thead>
+      <tr>
+        <th>Row</th>
+        <th>Status</th>
+        <th>Truth</th>
+        <th>Baseline</th>
+        <th>Final</th>
+        <th>Confidence</th>
+        <th>Description</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in report.rows %}
+        <tr class="{{ 'row-match' if row.matched else 'row-mismatch' if row.truth_code else '' }}">
+          <td>{{ row.input_excel_row }}</td>
+          <td>{{ 'correct' if row.matched else 'wrong' if row.truth_code else 'no truth' }}</td>
+          <td>{{ row.truth_code or '—' }}</td>
+          <td>{{ row.baseline_code or '—' }}</td>
+          <td>{{ row.final_code or '—' }}</td>
+          <td>{{ row.final_confidence if row.final_confidence is not none else '—' }}</td>
+          <td>{{ row.description }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="muted">No rows to show.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+<section class="panel top-section-gap">
+  <div class="panel-head">
+    <h3>Related tools for testing and review</h3>
+    <span class="pill">optional</span>
+  </div>
+  <div class="inline-actions wrap">
+    <a class="chip-link" href="{{ url_for('compare_view') }}">Compare completed jobs</a>
+    <a class="chip-link" href="{{ url_for('pipeline_view') }}">Run full benchmark pipeline</a>
+  </div>
+</section>
+
+<datalist id="xlsx-files">
+  {% for item in xlsx_file_options %}<option value="{{ item }}">{% endfor %}
+</datalist>
+<datalist id="json-files">
+  {% for item in json_file_options %}<option value="{{ item }}">{% endfor %}
+</datalist>
+{% endblock %}

@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block content %}
+<a class="back" href="/">Back</a>
+<header class="hero result-hero">
+  <p class="eyebrow">Live task</p>
+  <h1>{{ job.settings.title or job.kind }}</h1>
+  <p class="lead">Status: <span id="job-status">{{ job.status }}</span></p>
+</header>
+
+<section class="panel job-panel">
+  <div class="panel-copy">
+    <h2>Task configuration</h2>
+  </div>
+  <div class="settings-view" id="settings-view"></div>
+</section>
+
+<section class="panel job-panel">
+  <div class="panel-copy">
+    <h2>Current work</h2>
+
+    <form id="cancel-form" action="/jobs/{{ job.id }}/cancel" method="post">
+      <button class="danger" type="submit">Cancel task</button>
+    </form>
+  </div>
+  <div>
+    <pre class="logbox" id="logbox">Loading logs…</pre>
+    <div class="actions" id="downloads"></div>
+    <div class="final-report" id="final-report"></div>
+    <p class="error" id="job-error"></p>
+  </div>
+</section>
+
+<script>
+const jobId = {{ job.id|tojson }};
+const statusEl = document.getElementById('job-status');
+const logbox = document.getElementById('logbox');
+const downloadsEl = document.getElementById('downloads');
+const settingsEl = document.getElementById('settings-view');
+const errorEl = document.getElementById('job-error');
+const reportEl = document.getElementById('final-report');
+const cancelForm = document.getElementById('cancel-form');
+function esc(v){return String(v ?? '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));}
+function renderSettings(settings){
+  const files = settings.files || {};
+  const examples = Array.isArray(files.examples) ? files.examples.join(', ') : '';
+  settingsEl.innerHTML = `
+    <dl>
+      <dt>Classificator</dt><dd>${esc(files.classificator || 'not set')}</dd>
+      ${files.target ? `<dt>Input file</dt><dd>${esc(files.target)}</dd>` : ''}
+      ${files.service_expert ? `<dt>Input expert</dt><dd>${esc(files.service_expert)}</dd>` : ''}
+      ${files.clean_examples ? `<dt>Clean examples</dt><dd>${esc(files.clean_examples)}</dd>` : ''}
+      ${files.expected ? `<dt>Expected file</dt><dd>${esc(files.expected)}</dd>` : ''}
+      ${files.predicted ? `<dt>Predicted file</dt><dd>${esc(files.predicted)}</dd>` : ''}
+      ${files.service_expert ? '' : `<dt>Examples</dt><dd>${esc(examples || 'none')}</dd>`}
+      <dt>AI provider</dt><dd>${esc(settings.llm || 'No AI')}</dd>
+      ${settings.duplicates_per_code ? `<dt>Duplicates per code</dt><dd>${esc(settings.duplicates_per_code)}</dd>` : ''}
+      ${settings.api_base_url && settings.provider && !['none', 'ollama'].includes(settings.provider) ? `<dt>API base URL</dt><dd>${esc(settings.api_base_url)}</dd>` : ''}
+      ${settings.provider === 'ollama' ? `<dt>Ollama URL</dt><dd>${esc(settings.ollama_base_url)}</dd>` : ''}
+    </dl>`;
+}
+function renderDownloads(downloads){
+  downloadsEl.innerHTML = '';
+  if (!downloads || !downloads.length) return;
+  for (const file of downloads){
+    const a = document.createElement('a');
+    a.className = 'button';
+    a.href = '/download/' + encodeURIComponent(file.name);
+    a.textContent = file.label || file.name;
+    downloadsEl.appendChild(a);
+  }
+}
+function renderReport(result){
+  reportEl.innerHTML = '';
+  if (!result || typeof result !== 'object') return;
+  if (result.accuracy !== undefined) {
+    const pct = (Number(result.accuracy) * 100).toFixed(1);
+    reportEl.innerHTML = `<h2>Final report</h2><dl>
+      <dt>Accuracy</dt><dd>${pct}% (${esc(result.correct)}/${esc(result.total)})</dd>
+      <dt>Wrong rows</dt><dd>${esc(result.wrong)}</dd>
+      <dt>Blank predictions</dt><dd>${esc(result.blank_predictions)}</dd>
+      ${result.shortlist_total !== undefined ? `<dt>Expected code on shortlist</dt><dd>${esc(result.shortlist_hits)}/${esc(result.shortlist_total)}</dd>` : ''}
+    </dl>`;
+    return;
+  }
+  if (result.problems !== undefined && result.summary) {
+    const rows = (result.focus_rows || []).slice(0, 10).map(row => `<li>Row ${esc(row.row)} · ${esc(row.code)} · ${esc(row.issues)}</li>`).join('');
+    reportEl.innerHTML = `<h2>Noise report</h2><dl>
+      <dt>Problems</dt><dd>${esc(result.problems)}</dd>
+      <dt>Clean rows</dt><dd>${esc(result.clean_rows)}/${esc(result.total_rows)}</dd>
+      <dt>Duplicates</dt><dd>${esc(result.summary.duplicates || 0)}</dd>
+      <dt>Very short text</dt><dd>${esc(result.summary.very_short_text || 0)}</dd>
+      <dt>Unknown codes</dt><dd>${esc(result.summary.unknown_code || 0)}</dd>
+      <dt>Same text, different codes</dt><dd>${esc(result.summary.same_description_different_codes || 0)}</dd>
+    </dl>${rows ? `<h3>Focus rows</h3><ul>${rows}</ul>` : ''}`;
+  }
+}
+async function refresh(){
+  const res = await fetch(`/jobs/${jobId}.json`, {cache:'no-store'});
+  const job = await res.json();
+  statusEl.textContent = job.status;
+  statusEl.className = 'status-' + job.status;
+  renderSettings(job.settings || {});
+  logbox.textContent = (job.logs || []).join('\n') || 'Waiting for first log…';
+  logbox.scrollTop = logbox.scrollHeight;
+  renderDownloads(job.downloads || []);
+  renderReport(job.result);
+  if (window.applyLanguage) window.applyLanguage(localStorage.getItem('language') || 'ru');
+  errorEl.textContent = job.error || '';
+  if (['done','error','cancelled','missing'].includes(job.status)) {
+    cancelForm.style.display = 'none';
+    clearInterval(timer);
+  }
+}
+const timer = setInterval(refresh, 1200);
+refresh();
+</script>
+{% endblock %}

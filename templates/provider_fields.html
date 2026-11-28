@@ -1,0 +1,73 @@
+{% macro ai_test_controls(task=false) %}
+<div class="settings-actions ai-test-actions">
+  <button type="button" class="ghost ai-test-button"{% if not task %} id="ai-test-button"{% endif %} data-url="{{ url_for('test_ai_settings_route') }}">Test AI response</button>
+  <span{% if not task %} id="ai-test-result"{% endif %} class="inline-status ai-test-result" role="status"></span>
+</div>
+{% endmacro %}
+
+{% macro chat_fields(defaults, providers, profiles, task=false, no_ai='No AI') %}
+{% set current = 'base' if task else ('openai' if defaults.provider == 'codex' else defaults.provider) %}
+{% if task %}
+<p class="task-ai-default"><strong>Saved AI settings:</strong>
+  <span>{{ providers[defaults.provider].label if defaults.provider in providers else 'No AI' }}</span>
+  {% if defaults.provider == 'ollama' %} · <code>{{ defaults.ollama_model }}</code>
+  {% elif defaults.provider == 'codex_cli' and not defaults.api_model %} · <span>Use Codex default</span>
+  {% elif defaults.provider in profiles and defaults.api_model %} · <code>{{ defaults.api_model }}</code>{% endif %}
+</p>
+<p class="task-ai-help">Overrides apply only to this task. The test does not upload your files.</p>
+{% endif %}
+<div class="settings-grid">
+  <label>Provider
+    <select name="provider" class="provider-select">
+      {% if task %}<option value="base" selected>Base settings</option>{% endif %}
+      <option value="none"{% if current == 'none' %} selected{% endif %}>{{ no_ai }}</option>
+      {% for name, preset in providers.items() if preset.listed %}
+      {% set profile = profiles.get(name, {}) %}
+      <option value="{{ name }}"{% if current == name %} selected{% endif %}
+              data-url="{{ profile.get('api_base_url', '') }}"
+              data-model="{{ profile.get('api_model', '') }}"
+              data-key-env="{{ profile.get('api_key_env', '') }}"
+              data-protocol="{{ preset.protocol }}"
+              data-editable-url="{{ 'true' if preset.editable_url else 'false' }}">{{ preset.label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label class="chat-endpoint"{% if current not in providers or current == 'ollama' or not providers[current].editable_url %} hidden{% endif %}>API base URL
+    <input name="api_base_url" value="{{ defaults.api_base_url }}" type="url" placeholder="https://provider.example/v1">
+  </label>
+  <label class="chat-model"{% if current not in profiles %} hidden{% endif %}>Model ID
+    <input name="model" value="{{ defaults.api_model }}" autocomplete="off" spellcheck="false">
+  </label>
+  <label class="codex-model-picker" hidden>Codex model
+    <select class="codex-model-select"></select>
+  </label>
+  <div class="codex-model-actions settings-actions"{% if current != 'codex_cli' %} hidden{% endif %}>
+    <button type="button" class="ghost codex-load-models" data-url="{{ url_for('codex_models_route') }}">Load Codex models</button>
+    <span class="inline-status codex-model-status" role="status"></span>
+    <span class="codex-version" hidden><span>Server Codex CLI:</span> <code class="codex-version-value"></code></span>
+    <small class="codex-update-hint">Missing a model? Update Codex CLI on the app server, then load the list again. The list also depends on your account’s access.</small>
+  </div>
+  <label class="api-setting"{% if current not in profiles or current == 'codex_cli' %} hidden{% endif %}>API key
+    <input name="api_key" type="password" autocomplete="new-password" spellcheck="false" placeholder="API key">
+  </label>
+  <label class="api-setting"{% if current not in profiles or current == 'codex_cli' %} hidden{% endif %}>API key environment variable
+    <input name="api_key_env" value="{{ defaults.api_key_env }}" autocomplete="off" spellcheck="false">
+  </label>
+  <label class="ollama-setting"{% if current != 'ollama' %} hidden{% endif %}>Ollama URL
+    <input name="ollama_base_url" value="{{ defaults.ollama_base_url }}" type="url">
+  </label>
+  <label class="ollama-setting"{% if current != 'ollama' %} hidden{% endif %}>Ollama model
+    <input name="ollama_model" value="{{ defaults.ollama_model }}" spellcheck="false">
+  </label>
+  <div class="codex-cli-hint"{% if current != 'codex_cli' %} hidden{% endif %}>
+    <strong>Connect Codex without an API key</strong>
+    <ol class="provider-steps">
+      <li><a href="https://developers.openai.com/codex/cli" target="_blank" rel="noopener noreferrer">Install Codex CLI</a> <span>on the machine running CodebookMatcher. As the app’s OS user, run:</span> <code>codex -c 'cli_auth_credentials_store="file"' login</code></li>
+      <li><span>Sign in with a ChatGPT account that has Codex access. Set the following in the server’s .env file, then restart the app:</span> <code>CODEX_CLI_ENABLED=1</code></li>
+      <li>Load the models reported by Codex, choose a model or keep the default, then use Test AI response in Settings before saving.</li>
+    </ol>
+    <small>The stock Docker image does not include Codex CLI. Use the local uv installation for this setup.</small>
+  </div>
+</div>
+{% if task %}{{ ai_test_controls(task=true) }}{% endif %}
+{% endmacro %}

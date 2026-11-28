@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Code classificator control panel{% endblock %}</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div>
+          <div class="eyebrow">project sections</div>
+          <h1>Code Classificator</h1>
+          <p class="muted">Use the sections below: dashboard, generator, classificator, test, and settings.</p>
+        </div>
+        <nav class="nav">
+          <a href="{{ url_for('dashboard') }}">Main dashboard</a>
+          <a href="{{ url_for('generate_view') }}">Data generator</a>
+          <a href="{{ url_for('classify_view') }}">Classificator</a>
+          <a href="{{ url_for('test_view') }}">Test</a>
+          <a href="{{ url_for('settings_view') }}">Settings</a>
+        </nav>
+      </aside>
+      <main class="content">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            <div class="flash-stack">
+              {% for category, message in messages %}
+                <div class="flash {{ category }}">{{ message }}</div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endwith %}
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+    {% block scripts %}{% endblock %}
+  </body>
+</html>

@@ -1,0 +1,102 @@
+{# The language selector displays one version of each string. Keep provider names,
+   model IDs, URLs and shell commands shared so the two guides cannot drift. #}
+{% macro copy(en, ru) -%}
+  <span data-guide-lang="en" lang="en">{{ en }}</span><span data-guide-lang="ru" lang="ru">{{ ru }}</span>
+{%- endmacro %}
+{% set link_labels = {
+  'download': ('Download', 'Скачать'),
+  'models': ('Models', 'Модели'),
+  'docs': ('API docs', 'Документация API'),
+  'keys': ('API keys', 'Ключи API'),
+  'cloud': ('Cloud setup', 'Настройка облачной версии'),
+  'codex': ('Codex model', 'Модель Codex'),
+  'compatibility': ('Compatibility guide', 'Руководство по совместимости'),
+  'tokens': ('Access tokens', 'Токены доступа'),
+  'setup': ('Setup guide', 'Руководство по настройке'),
+  'supported': ('Supported models', 'Поддерживаемые модели'),
+  'default': ('Default model', 'Модель по умолчанию'),
+  'embedding_models': ('Embedding models', 'Модели эмбеддингов'),
+  'embedding_docs': ('Embedding docs', 'Документация по эмбеддингам'),
+  'models_keys': ('Models and API keys', 'Модели и ключи API')
+} %}
+{% macro link(url, label) -%}
+  <a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ copy(*link_labels[label]) }}</a>
+{%- endmacro %}
+{% macro brand_link(url, name) -%}
+  <a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ name }}</a>
+{%- endmacro %}
+
+<div class="provider-guides">
+  <details class="provider-guide" id="chat-provider-guide">
+    <summary>{{ copy('AI provider guide', 'Справка: провайдеры ИИ') }}</summary>
+    <div class="provider-guide-content">
+      <p>{{ copy('The chat model can choose a code from the shortlist for uncertain reports and help generate examples. Choose No AI to classify without a chat model. Embedding search is configured separately.',
+                 'Чат-модель может выбрать код из списка кандидатов для неоднозначного описания, а также помочь с генерацией примеров. Чтобы классифицировать без чат-модели, выберите «Без ИИ». Семантический поиск настраивается отдельно.') }}</p>
+      <ol class="provider-steps">
+        <li>{{ copy('Choose the provider and copy the exact model ID from its catalog. For local Ollama, install the model on the machine running Ollama and enter the URL reachable from the app server.',
+                     'Выберите провайдера и скопируйте точный идентификатор модели из его каталога. Для локальной Ollama установите модель на машине с Ollama и укажите адрес, доступный серверу приложения.') }}</li>
+        <li>{{ copy('For a hosted service, create an API key with access to the model and paste it into API key. If you manage keys on the server, enter the environment variable name instead of its value.',
+                     'Для облачного сервиса создайте ключ API с доступом к модели и вставьте его в поле «Ключ API». Если ключ задан на сервере, укажите имя переменной окружения, а не её значение.') }}</li>
+        <li>{{ copy('Click Test AI response, then Save AI settings. The test sends a fictional request; it does not save settings or check accuracy on your reports.',
+                     'Нажмите «Проверить ответ ИИ», затем «Сохранить настройки ИИ». Тест отправляет вымышленный запрос: он не сохраняет настройки и не оценивает точность на ваших описаниях.') }}</li>
+      </ol>
+      <ul class="provider-grid">
+        <li><strong>{{ copy('Local Ollama', 'Локальная Ollama') }}</strong><div>{{ link('https://ollama.com/download', 'download') }}{{ link('https://ollama.com/search', 'models') }}{{ link('https://docs.ollama.com/api/chat', 'docs') }}</div></li>
+        <li><strong>{{ copy('Ollama Cloud', 'Ollama Cloud') }}</strong><div>{{ link('https://ollama.com/settings/keys', 'keys') }}{{ link('https://ollama.com/search?c=cloud', 'models') }}{{ link('https://docs.ollama.com/cloud', 'cloud') }}</div></li>
+        <li>
+          <strong>{{ copy('OpenAI (GPT and Codex)', 'OpenAI (GPT и Codex)') }}</strong>
+          <p>{{ copy('One provider and key type, different model IDs. Check that your OpenAI Platform project has API billing and access to the chosen model. A ChatGPT subscription or Codex CLI login is not a key.',
+                     'Один провайдер и один тип ключа, но разные идентификаторы моделей. Проверьте оплату API и доступ к выбранной модели в проекте OpenAI Platform. Подписка ChatGPT и вход в Codex CLI не заменяют ключ для режима API.') }}</p>
+          <p>{{ copy('Choose ChatGPT API for GPT or Codex models with a key. To use a ChatGPT login instead, choose Codex and follow the steps shown below the model field.',
+                     'Для моделей GPT или Codex с ключом выберите ChatGPT API. Для входа через ChatGPT без ключа выберите Codex и следуйте инструкции под полем модели.') }}</p>
+          <div>{{ brand_link('https://developers.openai.com/codex/auth', 'Codex CLI') }}</div>
+          <div>{{ link('https://platform.openai.com/api-keys', 'keys') }}{{ link('https://developers.openai.com/api/docs/models', 'models') }}{{ link('https://developers.openai.com/api/docs/models/gpt-5.2-codex', 'codex') }}{{ link('https://developers.openai.com/api/reference/resources/responses/methods/create', 'docs') }}</div>
+        </li>
+        <li><strong>{{ copy('Anthropic (Claude)', 'Anthropic (Claude)') }}</strong><div>{{ link('https://platform.claude.com/settings/keys', 'keys') }}{{ link('https://platform.claude.com/docs/en/about-claude/models/overview', 'models') }}{{ link('https://platform.claude.com/docs/en/api/messages', 'docs') }}</div></li>
+        <li><strong>OpenRouter</strong><div>{{ link('https://openrouter.ai/settings/keys', 'keys') }}{{ link('https://openrouter.ai/models', 'models') }}{{ link('https://openrouter.ai/docs/quickstart', 'docs') }}</div></li>
+      </ul>
+      <h4>{{ copy('Other chat providers', 'Другие провайдеры чат-моделей') }}</h4>
+      <p>{{ copy('Choose Custom (OpenAI-compatible) if the service supports Chat Completions. Enter its base URL without /chat/completions and copy the provider’s model ID. Use HTTPS for hosted services.',
+                 'Если сервис поддерживает Chat Completions, выберите «Свой провайдер (совместимый с OpenAI)». Укажите базовый URL без /chat/completions и скопируйте идентификатор модели. Для облачных сервисов используйте HTTPS.') }}</p>
+      <ul class="provider-grid">
+        <li><strong>Google Gemini</strong><code>https://generativelanguage.googleapis.com/v1beta/openai</code><div>{{ link('https://aistudio.google.com/apikey', 'keys') }}{{ link('https://ai.google.dev/gemini-api/docs/openai', 'compatibility') }}</div></li>
+        <li><strong>Groq</strong><code>https://api.groq.com/openai/v1</code><div>{{ link('https://console.groq.com/keys', 'keys') }}{{ link('https://console.groq.com/docs/openai', 'compatibility') }}</div></li>
+        <li><strong>Mistral AI</strong><code>https://api.mistral.ai/v1</code><div>{{ link('https://console.mistral.ai/api-keys', 'keys') }}{{ link('https://docs.mistral.ai/api/', 'docs') }}</div></li>
+        <li><strong>DeepSeek</strong><code>https://api.deepseek.com/v1</code><div>{{ link('https://platform.deepseek.com/api_keys', 'keys') }}{{ link('https://api-docs.deepseek.com/', 'docs') }}</div></li>
+        <li><strong>{{ copy('Hugging Face Inference Providers', 'Провайдеры инференса Hugging Face') }}</strong><code>https://router.huggingface.co/v1</code><div>{{ link('https://huggingface.co/settings/tokens', 'tokens') }}{{ link('https://huggingface.co/docs/inference-providers/tasks/chat-completion', 'docs') }}</div></li>
+        <li><strong>{{ copy('OpenAI-compatible local servers', 'Локальные серверы, совместимые с OpenAI') }}</strong><div>{{ brand_link('https://docs.vllm.ai/en/latest/serving/openai_compatible_server/', 'vLLM') }}{{ brand_link('https://lmstudio.ai/docs/developer/openai-compat', 'LM Studio') }}</div></li>
+      </ul>
+    </div>
+  </details>
+  <details class="provider-guide" id="embedding-provider-guide">
+    <summary>{{ copy('Semantic search provider guide', 'Справка: семантический поиск') }}</summary>
+    <div class="provider-guide-content">
+      <p>{{ copy('Semantic search finds codebook entries and labeled examples with a similar meaning, even if they use different words. It adds candidates to keyword search. Use an embedding model; a chat model or chat API setting alone does not enable this feature.',
+                 'Семантический поиск находит коды классификатора и размеченные примеры с похожим смыслом, даже если в них используются другие слова. Он дополняет поиск по словам. Для него нужна модель эмбеддингов: одной настройки чат-модели или её API недостаточно.') }}</p>
+      <ol class="provider-steps">
+        <li>{{ copy('Choose a backend. FastEmbed runs locally on the app server and downloads its model on first use. Local Ollama needs an installed embedding model and an Ollama URL reachable from the app server.',
+                     'Выберите провайдера. FastEmbed работает на сервере приложения и загружает модель при первом запуске поиска. Для локальной Ollama нужна установленная модель эмбеддингов и адрес Ollama, доступный серверу приложения.') }}</li>
+        <li>{{ copy('For OpenAI or OpenRouter embeddings, the form fills in the base URL and a starter model. For another compatible service, choose Custom and enter its base URL without /embeddings and the exact embedding model ID.',
+                     'Для эмбеддингов OpenAI и OpenRouter форма подставит базовый URL и модель для начала работы. Для другого совместимого сервиса выберите «Свой провайдер», укажите базовый URL без /embeddings и точный идентификатор модели эмбеддингов.') }}</li>
+        <li>{{ copy('For a hosted backend, paste the provider’s key into Embedding API key, or enter the name of a server environment variable containing it. The app does not copy the key from the chat settings.',
+                     'Для облачного сервиса вставьте ключ провайдера в поле «API-ключ эмбеддингов» или укажите имя переменной окружения, в которой он хранится на сервере. Ключ из настроек чат-модели не подставляется автоматически.') }}</li>
+        <li>{{ copy('Click Test embedding search. The test sends only fictional text and does not save the settings. A passed connection means the backend returned usable vectors; the similarity threshold still controls which matches are shown.',
+                     'Нажмите «Проверить семантический поиск». Тест использует только вымышленные описания и не сохраняет настройки. Успешное подключение означает, что сервис вернул пригодные векторы, но показ результатов зависит от порога сходства.') }}</li>
+        <li>{{ copy('Enable embedding search, set the number of extra embedding candidates above zero, and click Save AI settings. In Classification, provide the codebook and descriptions. You can also upload labeled examples in a workbook with code and description columns, including examples generated by this app.',
+                     'Включите семантический поиск, задайте число дополнительных кандидатов больше нуля и нажмите «Сохранить настройки ИИ». В разделе «Классификация» укажите классификатор и описания. Можно также загрузить размеченные примеры в таблице с колонками code и description, в том числе примеры, созданные в приложении.') }}</li>
+      </ol>
+      <p>{{ copy('For a uv installation, start the app with the embeddings extra to use FastEmbed. The Docker image already includes it. If Ollama runs on the Docker host, use an address reachable from the container, such as http://host.docker.internal:11434, not 127.0.0.1.',
+                 'При запуске через uv для FastEmbed установите дополнительные зависимости embeddings. В образе Docker они уже есть. Если Ollama работает на хосте Docker, укажите адрес, доступный из контейнера, например http://host.docker.internal:11434, а не 127.0.0.1.') }}</p>
+      <p>{{ copy('Hosted embedding APIs receive the input descriptions and the codebook and example text used for the search. Use an approved provider for sensitive data, or run FastEmbed or Ollama on your own infrastructure.',
+                 'Облачные API эмбеддингов получают входные описания, а также тексты классификатора и примеров, используемых в поиске. Для конфиденциальных данных выбирайте разрешённый сервис или запускайте FastEmbed либо Ollama на своей инфраструктуре.') }}</p>
+      <ul class="provider-grid">
+        <li><strong>{{ copy('FastEmbed (local)', 'FastEmbed (локально)') }}</strong><div>{{ link('https://qdrant.github.io/fastembed/', 'setup') }}{{ link('https://qdrant.github.io/fastembed/examples/Supported_Models/', 'supported') }}{{ link('https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2', 'default') }}</div></li>
+        <li><strong>{{ copy('Local Ollama', 'Локальная Ollama') }}</strong><code>ollama pull nomic-embed-text</code><div>{{ link('https://ollama.com/download', 'download') }}{{ link('https://ollama.com/search?c=embedding', 'embedding_models') }}</div></li>
+        <li><strong>{{ copy('OpenAI embeddings', 'Эмбеддинги OpenAI') }}</strong><code>https://api.openai.com/v1 · text-embedding-3-small</code><div>{{ link('https://platform.openai.com/api-keys', 'keys') }}{{ link('https://developers.openai.com/api/docs/guides/embeddings', 'embedding_docs') }}</div></li>
+        <li><strong>{{ copy('OpenRouter embeddings', 'Эмбеддинги OpenRouter') }}</strong><code>https://openrouter.ai/api/v1 · openai/text-embedding-3-small</code><div>{{ link('https://openrouter.ai/settings/keys', 'keys') }}{{ link('https://openrouter.ai/docs/api/api-reference/embeddings/submit-an-embedding-request', 'embedding_docs') }}</div></li>
+        <li><strong>Voyage AI</strong><code>https://api.voyageai.com/v1</code><div>{{ link('https://dash.voyageai.com/api-keys', 'keys') }}{{ link('https://docs.voyageai.com/docs/embeddings', 'embedding_docs') }}</div></li>
+        <li><strong>Jina AI</strong><code>https://api.jina.ai/v1</code><div>{{ link('https://jina.ai/embeddings/', 'models_keys') }}</div></li>
+      </ul>
+    </div>
+  </details>
+</div>

@@ -1,0 +1,29 @@
+name: Tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.11', '3.14']
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that ignored files are not tracked
+        run: |
+          if git ls-files --cached --ignored --exclude-standard | grep . >/dev/null; then
+            echo 'A tracked file matches an ignore rule. Review the release contents.' >&2
+            exit 1
+          fi
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+      - run: uv run --locked --extra embeddings pytest
+      - run: uv run --locked --extra embeddings python make_demo.py --output-dir /tmp/codebook-demo
+      - run: uv run --locked --extra embeddings python legacy/suggest_codes.py --classificator /tmp/codebook-demo/classificator.xlsx --input /tmp/codebook-demo/input.xlsx --output /tmp/codebook-suggest.json
+      - run: docker compose config --quiet

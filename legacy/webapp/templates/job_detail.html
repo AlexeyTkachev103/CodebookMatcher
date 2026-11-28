@@ -1,0 +1,180 @@
+{% extends 'base.html' %}
+{% block title %}Job #{{ job.id }} · Code Classificator{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <div class="eyebrow">job #{{ job.id }}</div>
+    <h2>{{ job.title }}</h2>
+    <p class="muted">This page refreshes automatically while the job is running.</p>
+    <p><span id="job-status" class="status {{ job.status }}">{{ job.status }}</span></p>
+  </div>
+  <div class="hero-actions">
+    <a class="button" href="{{ url_for('dashboard') }}">Back to home</a>
+    {% if compare_target %}
+      <a class="button" href="{{ url_for('compare_view', left=job.id, right=compare_target.id) }}">Compare</a>
+    {% endif %}
+  </div>
+</section>
+
+<section class="grid two">
+  <article class="panel">
+    <div class="panel-head">
+      <h3>Status</h3>
+      <span class="pill">live</span>
+    </div>
+    <div class="meta-grid">
+      <div><strong>Created:</strong> {{ job.created_at }}</div>
+      <div><strong>Started:</strong> <span id="job-started">{{ job.started_at or '—' }}</span></div>
+      <div><strong>Finished:</strong> <span id="job-finished">{{ job.finished_at or '—' }}</span></div>
+      <div><strong>Exit code:</strong> <span id="job-exit">{{ job.exit_code if job.exit_code is not none else '—' }}</span></div>
+    </div>
+
+    <div id="cancel-box" class="action-box top-gap" {% if job.status not in ['queued', 'running'] %}style="display:none"{% endif %}>
+      <div>
+        <strong>Need to stop this job?</strong>
+        <div class="muted">If it is still queued or running, you can cancel it here.</div>
+      </div>
+      <form id="cancel-form" method="post" action="{{ url_for('cancel_job', job_id=job.id) }}" class="inline-form">
+        <button id="cancel-button" class="button danger" type="submit">Cancel job</button>
+      </form>
+    </div>
+
+    <details class="advanced-card top-gap" {% if job.status != 'done' %}open{% endif %}>
+      <summary>Technical command details</summary>
+      <div class="advanced-body">
+        <pre class="pre-wrap">{{ job.command_text }}</pre>
+      </div>
+    </details>
+  </article>
+
+  <article class="panel">
+    <div class="panel-head">
+      <h3>Output files</h3>
+      <span class="pill">{{ job.result_files|length }}</span>
+    </div>
+    <ul id="result-files" class="file-list" {% if not job.result_files %}data-empty="true"{% endif %}>
+      {% for file_path in job.result_files %}
+        <li>
+          <code>{{ file_path }}</code>
+          <span class="inline-actions">
+            <a href="{{ url_for('open_file_view', path=file_path) }}" target="_blank">open</a>
+            <a href="{{ url_for('download_file_view', path=file_path) }}">download</a>
+          </span>
+        </li>
+      {% endfor %}
+      {% if not job.result_files %}
+        <li class="muted">No output files detected yet.</li>
+      {% endif %}
+    </ul>
+  </article>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h3>Parsed result</h3>
+    {% if job.result %}<span class="pill">json</span>{% endif %}
+  </div>
+  <div id="result-box">
+    {% if job.result %}
+      <pre class="pre-wrap">{{ job.result | tojson(indent=2) }}</pre>
+    {% else %}
+      <p class="muted">No parsed result yet.</p>
+    {% endif %}
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h3>Live log</h3>
+    <span class="pill">auto refresh</span>
+  </div>
+  <pre id="log-box" class="log-box">{{ job.log_tail }}</pre>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+const jobId = {{ job.id }};
+const statusEl = document.getElementById('job-status');
+const startedEl = document.getElementById('job-started');
+const finishedEl = document.getElementById('job-finished');
+const exitEl = document.getElementById('job-exit');
+const logEl = document.getElementById('log-box');
+const resultEl = document.getElementById('result-box');
+const fileListEl = document.getElementById('result-files');
+const cancelBoxEl = document.getElementById('cancel-box');
+const cancelFormEl = document.getElementById('cancel-form');
+const cancelButtonEl = document.getElementById('cancel-button');
+let pollHandle = null;
+
+function renderResult(result) {
+  if (!result) {
+    resultEl.innerHTML = '<p class="muted">No parsed result yet.</p>';
+    return;
+  }
+  const pre = document.createElement('pre');
+  pre.className = 'pre-wrap';
+  pre.textContent = JSON.stringify(result, null, 2);
+  resultEl.replaceChildren(pre);
+}
+
+function renderFiles(files) {
+  if (!fileListEl) return;
+  fileListEl.replaceChildren();
+  if (!files || !files.length) {
+    const empty = document.createElement('li');
+    empty.className = 'muted';
+    empty.textContent = 'No output files detected yet.';
+    fileListEl.append(empty);
+    return;
+  }
+  files.forEach((filePath) => {
+    const li = document.createElement('li');
+    const code = document.createElement('code');
+    code.textContent = filePath;
+    const actions = document.createElement('span');
+    actions.className = 'inline-actions';
+    const open = document.createElement('a');
+    open.href = `{{ url_for('open_file_view') }}?path=${encodeURIComponent(filePath)}`;
+    open.target = '_blank';
+    open.textContent = 'open';
+    const download = document.createElement('a');
+    download.href = `{{ url_for('download_file_view') }}?path=${encodeURIComponent(filePath)}`;
+    download.textContent = 'download';
+    actions.append(open, download);
+    li.append(code, actions);
+    fileListEl.append(li);
+  });
+}
+
+async function pollJob() {
+  const response = await fetch(`{{ url_for('job_status', job_id=job.id) }}`);
+  const data = await response.json();
+  statusEl.textContent = data.status;
+  statusEl.className = `status ${data.status}`;
+  startedEl.textContent = data.started_at || '—';
+  finishedEl.textContent = data.finished_at || '—';
+  exitEl.textContent = data.exit_code ?? '—';
+  logEl.textContent = data.log_tail || '';
+  logEl.scrollTop = logEl.scrollHeight;
+  renderResult(data.result);
+  renderFiles(data.result_files || []);
+  if (cancelBoxEl) {
+    cancelBoxEl.style.display = data.can_cancel ? 'flex' : 'none';
+  }
+  if (cancelFormEl) {
+    cancelFormEl.style.display = data.can_cancel ? 'inline-flex' : 'none';
+  }
+  if (cancelButtonEl) {
+    cancelButtonEl.disabled = !data.can_cancel;
+  }
+  if (!['queued', 'running'].includes(data.status) && pollHandle) {
+    clearInterval(pollHandle);
+  }
+}
+
+if (['queued', 'running'].includes('{{ job.status }}')) {
+  pollHandle = setInterval(pollJob, 2500);
+}
+pollJob();
+</script>
+{% endblock %}

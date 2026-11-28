@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+<a class="back" href="/">Back</a>
+<header class="hero result-hero">
+  <p class="eyebrow">Result</p>
+  <h1>{{ title }}</h1>
+  <p class="lead">{{ summary }}</p>
+  <div class="actions">
+    {% if result_file %}<a class="button" href="/download/{{ result_file }}">Download XLSX</a>{% endif %}
+    {% if extra_file %}<a class="button ghost" href="/download/{{ extra_file }}">Download no-code XLSX</a>{% endif %}
+  </div>
+</header>
+
+<div class="results">
+  {% for r in rows %}
+  <article class="result-row">
+    <div class="result-top">
+      <strong>{{ r.suggested_code }}</strong>
+      <span>{{ r.confidence }} {{ r.status }}</span>
+    </div>
+    <p>{{ r.description }}</p>
+    <small>{{ r.reason }}{% if r.alternative_codes %} · Alternatives: {{ r.alternative_codes }}{% endif %}</small>
+  </article>
+  {% endfor %}
+</div>
+{% endblock %}

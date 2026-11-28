@@ -1,0 +1,125 @@
+"""Opt-in web classifier. Retrieval evidence nominates codes; it cannot award one."""
+from collections import defaultdict
+from urllib.error import HTTPError
+
+from legacy import suggest_codes as lexical
+
+
+def _exact_key(text):
+    return ' '.join(text.casefold().split())
+
+
+def _judge(description, cards, llm, cancelled):
+    """One independent chat decision. Never replace a failed decision with a guess."""
+    if not cards:
+        return 'needs_review', 'No candidates found', ''
+    if llm is None:
+        return 'needs_review', 'No AI selected; candidates are not final decisions', ''
+    try:
+        answer = llm.judge_candidates(description, cards, cancelled=cancelled)
+    except HTTPError as exc:
+        reason = f'AI provider rejected the request (HTTP {exc.code})'
+        if exc.code in (400, 413, 422):
+            reason += '; check the model input limit and request settings'
+        return 'needs_review', reason, ''
+    except Exception as exc:
+        return 'needs_review', f'AI request failed ({type(exc).__name__})', ''
+    if isinstance(answer, dict):
+        reason = answer.get('reason')
+        code = answer.get('code')
+        if isinstance(reason, str) and reason.strip():
+            if code is None and 'code' in answer:
+                return 'needs_review', reason.strip(), ''
+            if isinstance(code, str) and any(card['code'] == code for card in cards):
+                return 'ai', reason.strip(), code
+    return 'needs_review', 'AI response lacked a valid candidate or review decision', ''
+
+
+class AllCandidatesMatcher:
+    """The whole codebook, in file order. No ranking, examples or exact-match shortcut."""
+    def __init__(self, codebook):
+        definitions = defaultdict(dict)
+        for row in codebook:
+            definitions[row.code][row.text, row.note] = None
+        self.cards = [{'code': code, 'definitions': [{'text': text, 'note': note} for text, note in entries]}
+                      for code, entries in definitions.items()]
+
+    def suggest(self, description, llm, *, cancelled=None):
+        status, reason, code = _judge(description, self.cards, llm, cancelled)
+        return {'description': description, 'suggested_code': code, 'confidence': '', 'status': status,
+                'reason': reason, 'alternative_codes': ''}  # full candidate set exported once, not once per row
+
+
+class EvidenceMatcher:
+    def __init__(self, codebook, extra_per_source=6):
+        self.extra = extra_per_source
+        self.definitions = defaultdict(list)
+        self.exact = defaultdict(dict)
+        self.entries = []
+        for i, row in enumerate(codebook):
+            if not row.text.strip() or not row.code:
+                continue
+            definition = {'text': row.text, 'note': row.note}
+            if definition not in self.definitions[row.code]:
+                self.definitions[row.code].append(definition)
+                self.entries.append(lexical.ClassificatorEntry(
+                    i, row.code, row.text, row.note, lexical.extract_features(row.text)))
+            self.exact[_exact_key(row.text)][row.code] = None
+        self.idf = lexical.build_idf(self.entries)
+        lexical.apply_weights(self.entries, self.idf)
+        self.vocab = set(self.idf)
+
+    def _keywords(self, description):
+        hits = lexical.suggest_for_text(lexical.extract_features(description), self.entries,
+                                        self.idf, self.vocab, len(self.entries), 0.14)
+        return list(dict.fromkeys(hit.entry.code for hit in hits))[:12]
+
+    def _card(self, code):
+        return {'code': code, 'definitions': self.definitions[code], 'sources': []}
+
+    def _retrieve(self, description, semantic_search):
+        keywords = self._keywords(description)
+        cards = {code: self._card(code) for code in keywords}
+        for card in cards.values():
+            card['sources'].append('keyword')
+        if not semantic_search or not self.extra:
+            return cards
+        definitions, examples = semantic_search(description)
+        branches = ((definitions, 'definition'), (examples, 'expert_example'))
+        for hits, _ in branches:
+            added = 0
+            for hit in hits:
+                if hit.code in self.definitions and hit.code not in cards:
+                    cards[hit.code] = self._card(hit.code)
+                    added += 1
+                    if added == self.extra:
+                        break
+        # Attach evidence after admission: a later branch can nominate a code that
+        # an earlier branch saw but did not have enough extra slots to include.
+        for hits, source in branches:
+            for hit in hits:
+                if hit.code in cards:
+                    cards[hit.code]['sources'].append(source)
+                    if source == 'expert_example':
+                        cards[hit.code]['expert_example'] = hit.text
+        return cards
+
+    def suggest(self, description, llm=None, semantic_search=None, *, cancelled=None):
+        """semantic_search, when available, returns separately ranked definitions and examples."""
+        exact = list(self.exact.get(_exact_key(description), ()))
+        cards = {code: self._card(code) for code in exact}
+        for card in cards.values():
+            card['sources'].append('exact')
+
+        def result(status, reason, code=''):
+            return {'description': description, 'suggested_code': code, 'confidence': '',
+                    'status': status, 'reason': reason, 'candidate_evidence': list(cards.values()),
+                    'alternative_codes': ', '.join(c for c in cards if c != code)}
+
+        if len(exact) == 1:
+            return result('exact', 'Unique full codebook description match', exact[0])
+        if len(exact) > 12 + self.extra * 2:
+            return result('needs_review', 'Too many codes share this exact description; check the codebook')
+        if not exact:
+            cards = self._retrieve(description, semantic_search)
+        return result(*_judge(description, list(cards.values()), llm, cancelled))

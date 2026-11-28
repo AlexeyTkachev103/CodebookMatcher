@@ -1,0 +1,271 @@
+{% extends 'base.html' %}
+{% block title %}Pipeline · Code Classificator{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <div class="eyebrow">recommended</div>
+    <h2>Quick pipeline</h2>
+    <p class="muted">Generate → Suggest → Pick → Eval in one run. This is the easiest page for most users.</p>
+  </div>
+</section>
+
+<form class="panel form-grid simple-form" method="post">
+  <div class="hint-card span-2">
+    <strong>Simple mode</strong>
+    Fill the core files, choose providers/models, and run the whole benchmark pipeline.
+  </div>
+
+  <div class="field span-2">
+    <label>Classificator XLSX</label>
+    <input name="classificator" list="xlsx-files" value="{{ values.classificator }}" required>
+  </div>
+  <div class="field span-2">
+    <label>Examples XLSX <span class="muted">optional</span></label>
+    <input name="examples" list="xlsx-files" value="{{ values.examples }}">
+  </div>
+  <div class="field span-2">
+    <label>Training XLSX files <span class="muted">optional</span></label>
+    <textarea name="training_xlsx" rows="4">{{ values.training_xlsx }}</textarea>
+    <small>One path per line.</small>
+  </div>
+  <div class="field">
+    <label>Output dir</label>
+    <input name="output_dir" value="{{ values.output_dir }}">
+  </div>
+  <div class="field">
+    <label>Generate provider</label>
+    <select name="generate_provider" data-provider-toggle="pipeline-generate">
+      {% for item in ['none', 'ollama', 'api'] %}
+        <option value="{{ item }}" {% if values.generate_provider == item %}selected{% endif %}>{{ item }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label>Pick provider</label>
+    <select name="pick_provider" data-provider-toggle="pipeline-pick">
+      {% for item in ['ollama', 'api'] %}
+        <option value="{{ item }}" {% if values.pick_provider == item %}selected{% endif %}>{{ item }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="provider-box span-2" data-provider-panel="pipeline-generate:ollama">
+    <h3>Generate with Ollama</h3>
+    <div class="grid two inner-grid">
+      <div class="field">
+        <label>Base URL</label>
+        <input name="generate_ollama_base_url" value="{{ values.generate_ollama_base_url }}">
+      </div>
+      <div class="field">
+        <label>Model</label>
+        <input name="generate_ollama_model" value="{{ values.generate_ollama_model }}" placeholder="blank = auto-pick">
+      </div>
+    </div>
+  </div>
+
+  <div class="provider-box span-2" data-provider-panel="pipeline-generate:api">
+    <h3>Generate with API</h3>
+    <div class="grid three inner-grid">
+      <div class="field">
+        <label>Base URL</label>
+        <input name="generate_api_base_url" value="{{ values.generate_api_base_url }}">
+      </div>
+      <div class="field">
+        <label>Model</label>
+        <input name="generate_api_model" value="{{ values.generate_api_model }}">
+      </div>
+      <div class="field">
+        <label>API key env</label>
+        <input name="generate_api_key_env" value="{{ values.generate_api_key_env }}">
+      </div>
+    </div>
+  </div>
+
+  <div class="provider-box span-2" data-provider-panel="pipeline-pick:ollama">
+    <h3>Pick with Ollama</h3>
+    <div class="grid two inner-grid">
+      <div class="field">
+        <label>Base URL</label>
+        <input name="pick_base_url" value="{{ values.pick_base_url }}">
+      </div>
+      <div class="field">
+        <label>Main model</label>
+        <input name="pick_model" value="{{ values.pick_model }}">
+      </div>
+    </div>
+  </div>
+
+  <div class="provider-box span-2" data-provider-panel="pipeline-pick:api">
+    <h3>Pick with API</h3>
+    <div class="grid three inner-grid">
+      <div class="field">
+        <label>Base URL</label>
+        <input name="pick_api_base_url" value="{{ values.pick_api_base_url }}">
+      </div>
+      <div class="field">
+        <label>Main model</label>
+        <input name="pick_model" value="{{ values.pick_model }}">
+      </div>
+      <div class="field">
+        <label>API key env</label>
+        <input name="pick_api_key_env" value="{{ values.pick_api_key_env }}">
+      </div>
+    </div>
+  </div>
+
+  <details class="advanced-card span-2">
+    <summary>Advanced options</summary>
+    <div class="advanced-body grid two">
+      <div class="field span-2">
+        <label>Block XLSX files</label>
+        <textarea name="block_xlsx" rows="4">{{ values.block_xlsx }}</textarea>
+      </div>
+      <div class="field">
+        <label>Env file</label>
+        <input name="env_file" value="{{ values.env_file }}">
+      </div>
+      <div class="field">
+        <label>Generate timeout</label>
+        <input name="generate_timeout" value="{{ values.generate_timeout }}">
+      </div>
+      <div class="field">
+        <label>Template variants</label>
+        <input name="template_variants" value="{{ values.template_variants }}">
+      </div>
+      <div class="field">
+        <label>AI variants</label>
+        <input name="ai_variants" value="{{ values.ai_variants }}">
+      </div>
+      <div class="field">
+        <label>Style examples</label>
+        <input name="style_examples" value="{{ values.style_examples }}">
+      </div>
+      <div class="field">
+        <label>Batch size</label>
+        <input name="batch_size" value="{{ values.batch_size }}">
+      </div>
+      <div class="field">
+        <label>Max codes</label>
+        <input name="max_codes" value="{{ values.max_codes }}">
+      </div>
+
+      <div class="field">
+        <label>Suggest top N</label>
+        <input name="top_n" value="{{ values.top_n }}">
+      </div>
+      <div class="field">
+        <label>Suggest min score</label>
+        <input name="min_score" value="{{ values.min_score }}">
+      </div>
+      <div class="field">
+        <label>Perfect score</label>
+        <input name="perfect_score" value="{{ values.perfect_score }}">
+      </div>
+      <div class="field">
+        <label>Perfect gap</label>
+        <input name="perfect_gap" value="{{ values.perfect_gap }}">
+      </div>
+
+      <div class="field">
+        <label>Verify provider</label>
+        <select name="change_verify_provider">
+          {% for item in ['ollama', 'api'] %}
+            <option value="{{ item }}" {% if values.change_verify_provider == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label>Verify model</label>
+        <input name="change_verify_model" value="{{ values.change_verify_model }}">
+      </div>
+      <div class="field">
+        <label>Temperature</label>
+        <input name="pick_temperature" value="{{ values.pick_temperature }}">
+      </div>
+      <div class="field">
+        <label>Pick timeout</label>
+        <input name="pick_timeout" value="{{ values.pick_timeout }}">
+      </div>
+      <div class="field checkbox-field">
+        <label><input type="checkbox" name="skip_strong_support" {% if values.skip_strong_support %}checked{% endif %}> Skip strong support</label>
+      </div>
+      <div class="field">
+        <label>Pick limit</label>
+        <input name="pick_limit" value="{{ values.pick_limit }}">
+      </div>
+      <div class="field">
+        <label>Summary batch</label>
+        <input name="summary_batch" value="{{ values.summary_batch }}">
+      </div>
+      <div class="field">
+        <label>Scan chunk size</label>
+        <input name="scan_chunk_size" value="{{ values.scan_chunk_size }}">
+      </div>
+      <div class="field">
+        <label>Scan top/chunk</label>
+        <input name="scan_top_per_chunk" value="{{ values.scan_top_per_chunk }}">
+      </div>
+      <div class="field">
+        <label>Select batch</label>
+        <input name="select_batch" value="{{ values.select_batch }}">
+      </div>
+      <div class="field">
+        <label>Verify batch</label>
+        <input name="verify_batch" value="{{ values.verify_batch }}">
+      </div>
+      <div class="field">
+        <label>Support top N</label>
+        <input name="support_top_n" value="{{ values.support_top_n }}">
+      </div>
+      <div class="field">
+        <label>Candidate limit</label>
+        <input name="candidate_limit" value="{{ values.candidate_limit }}">
+      </div>
+      <div class="field">
+        <label>Route top groups</label>
+        <input name="route_top_groups" value="{{ values.route_top_groups }}">
+      </div>
+      <div class="field">
+        <label>Verify threshold</label>
+        <input name="verify_threshold" value="{{ values.verify_threshold }}">
+      </div>
+      <div class="field">
+        <label>Clarity threshold</label>
+        <input name="clarity_threshold" value="{{ values.clarity_threshold }}">
+      </div>
+      <div class="field">
+        <label>Skip support score</label>
+        <input name="skip_support_score" value="{{ values.skip_support_score }}">
+      </div>
+      <div class="field">
+        <label>Skip support gap</label>
+        <input name="skip_support_gap" value="{{ values.skip_support_gap }}">
+      </div>
+    </div>
+  </details>
+
+  <div class="actions span-2">
+    <button class="button primary" type="submit">Start full pipeline</button>
+  </div>
+</form>
+
+<datalist id="xlsx-files">
+  {% for item in xlsx_file_options %}<option value="{{ item }}">{% endfor %}
+</datalist>
+{% endblock %}
+{% block scripts %}
+<script>
+function syncProviderPanels(prefix) {
+  const select = document.querySelector(`[data-provider-toggle="${prefix}"]`);
+  if (!select) return;
+  const value = select.value;
+  document.querySelectorAll(`[data-provider-panel^="${prefix}:"]`).forEach((panel) => {
+    panel.style.display = panel.dataset.providerPanel === `${prefix}:${value}` ? 'block' : 'none';
+  });
+}
+document.querySelectorAll('[data-provider-toggle]').forEach((select) => {
+  select.addEventListener('change', () => syncProviderPanels(select.dataset.providerToggle));
+  syncProviderPanels(select.dataset.providerToggle);
+});
+</script>
+{% endblock %}

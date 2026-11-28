@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>CodebookMatcher</title>
+  <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" sizes="any">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='favicon-256.png') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    document.documentElement.dataset.theme = localStorage.getItem('theme') || 'dark';
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="app-header">
+  {% if session.get('authenticated') %}
+  <form class="logout-form" action="{{ url_for('logout') }}" method="post">
+    <button class="ghost small-button" type="submit">Logout</button>
+  </form>
+  {% endif %}
+  {% block navigation %}{% endblock %}
+  <div class="top-controls" aria-label="Display controls">
+    <select class="language-select" aria-label="Language">
+      <option value="ru">RU</option>
+      <option value="en">EN</option>
+    </select>
+    <button class="theme-toggle" type="button" aria-label="Toggle light theme" aria-pressed="false">
+      <span class="theme-toggle__icon theme-toggle__sun" aria-hidden="true">☀</span>
+      <span class="theme-toggle__icon theme-toggle__moon" aria-hidden="true">☾</span>
+    </button>
+  </div>
+  </header>
+  <main>{% block content %}{% endblock %}</main>
+  <script>
+    const themeToggle = document.querySelector('.theme-toggle');
+    function applyTheme(theme) {
+      const next = theme === 'light' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem('theme', next);
+      if (themeToggle) themeToggle.setAttribute('aria-pressed', next === 'light' ? 'true' : 'false');
+    }
+    applyTheme(document.documentElement.dataset.theme);
+    if (themeToggle) {
+      themeToggle.addEventListener('click', () => {
+        applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+      });
+    }
+  </script>
+  <script src="{{ url_for('static', filename='i18n.js') }}"></script>
+</body>
+</html>

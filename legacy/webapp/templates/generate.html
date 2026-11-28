@@ -1,0 +1,168 @@
+{% extends 'base.html' %}
+{% block title %}Generator · Code Classificator{% endblock %}
+{% block content %}
+<section class="page-head compact-head">
+  <div>
+    <div class="eyebrow">generator</div>
+    <h2>Generate examples</h2>
+  </div>
+</section>
+
+<form class="panel form-grid simple-form generator-form" method="post" enctype="multipart/form-data">
+  <div class="span-2 section-title">Required</div>
+
+  <div class="field span-2">
+    <label>Classificator</label>
+    <input name="classificator" list="xlsx-files" value="{{ values.classificator }}" placeholder="classificator.xlsx">
+  </div>
+
+  <div class="field">
+    <label>Rows per code</label>
+    <input name="rows_per_code" value="{{ values.rows_per_code }}" inputmode="numeric">
+  </div>
+
+  <div class="field">
+    <label>Output folder</label>
+    <input name="output_dir" value="{{ values.generate_output_dir or values.output_dir or 'generator' }}">
+  </div>
+
+  <div class="field span-2">
+    <label>Output type</label>
+    <select name="mode">
+      {% for item in ['code', 'no_code', 'both'] %}
+        <option value="{{ item }}" {% if values.mode == item %}selected{% endif %}>{{ item }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="span-2 section-title">AI</div>
+
+  <div class="field span-2">
+    <label>Provider</label>
+    <select name="provider" data-provider-switch>
+      <option value="none" {% if values.provider == 'none' %}selected{% endif %}>none</option>
+      <option value="ollama" {% if values.provider == 'ollama' %}selected{% endif %}>ollama</option>
+      <option value="api" {% if values.provider == 'api' %}selected{% endif %}>api</option>
+    </select>
+  </div>
+
+  <div class="provider-box span-2 generator-provider" data-provider-panel="ollama">
+    <div class="grid two inner-grid">
+      <div class="field">
+        <label>Ollama URL</label>
+        <input name="ollama_base_url" value="{{ values.ollama_base_url }}">
+      </div>
+      <div class="field">
+        <label>Model</label>
+        <div class="model-picker">
+          <select name="ollama_model" data-model-select data-provider="ollama" data-base-field="ollama_base_url" data-load-when-provider-field="provider" data-current="{{ values.ollama_model }}">
+            {% if values.ollama_model %}<option value="{{ values.ollama_model }}" selected>{{ values.ollama_model }}</option>{% endif %}
+            <option value="">Load models...</option>
+          </select>
+          <button class="button button-small" type="button" data-refresh-models>Refresh</button>
+        </div>
+        <small data-model-status></small>
+      </div>
+    </div>
+  </div>
+
+  <div class="provider-box span-2 generator-provider" data-provider-panel="api">
+    <div class="grid three inner-grid">
+      <div class="field">
+        <label>API URL</label>
+        <input name="api_base_url" value="{{ values.api_base_url }}">
+      </div>
+      <div class="field">
+        <label>API key env</label>
+        <input name="api_key_env" value="{{ values.api_key_env }}">
+      </div>
+      <div class="field">
+        <label>Model</label>
+        <div class="model-picker">
+          <select name="api_model" data-model-select data-provider="api" data-base-field="api_base_url" data-api-key-env-field="api_key_env" data-load-when-provider-field="provider" data-current="{{ values.api_model }}">
+            {% if values.api_model %}<option value="{{ values.api_model }}" selected>{{ values.api_model }}</option>{% endif %}
+            <option value="">Load models...</option>
+          </select>
+          <button class="button button-small" type="button" data-refresh-models>Refresh</button>
+        </div>
+        <small data-model-status></small>
+      </div>
+    </div>
+  </div>
+
+  <div class="span-2 section-title">Style files</div>
+
+  <div class="field span-2 upload-field">
+    <label>Style files (one or more)</label>
+    <div class="file-upload-stack" data-style-upload-stack>
+      <input type="file" name="examples_upload" accept=".xlsx" multiple data-style-file-input>
+    </div>
+    <div class="inline-actions">
+      <button class="button button-small" type="button" data-add-style-file>Add another style file</button>
+      <small data-style-file-count></small>
+    </div>
+  </div>
+
+  <div class="span-2 section-title">Optional</div>
+
+  <div class="field">
+    <label>Max codes</label>
+    <input name="max_codes" value="{{ values.max_codes }}" inputmode="numeric" placeholder="empty = all">
+  </div>
+
+  <div class="field">
+    <label>Timeout</label>
+    <input name="timeout" value="{{ values.timeout }}" inputmode="numeric">
+  </div>
+
+  <div class="actions span-2 sticky-actions">
+    <button class="button primary" type="submit">Start generator</button>
+  </div>
+</form>
+
+<datalist id="xlsx-files">
+  {% for item in xlsx_file_options %}<option value="{{ item }}">{% endfor %}
+</datalist>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='model-picker.js') }}"></script>
+<script>
+const providerSwitch = document.querySelector('[data-provider-switch]');
+const providerPanels = document.querySelectorAll('[data-provider-panel]');
+const styleUploadStack = document.querySelector('[data-style-upload-stack]');
+const addStyleFileButton = document.querySelector('[data-add-style-file]');
+const styleFileCount = document.querySelector('[data-style-file-count]');
+
+function refreshProviderPanels() {
+  const provider = providerSwitch ? providerSwitch.value : 'none';
+  providerPanels.forEach((panel) => {
+    panel.style.display = panel.dataset.providerPanel === provider ? '' : 'none';
+  });
+}
+
+function updateStyleFileCount() {
+  const count = [...document.querySelectorAll('[data-style-file-input]')]
+    .reduce((total, input) => total + input.files.length, 0);
+  if (styleFileCount) styleFileCount.textContent = count ? `${count} file${count === 1 ? '' : 's'} selected` : '';
+}
+
+function addStyleFileInput() {
+  if (!styleUploadStack) return;
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.name = 'examples_upload';
+  input.accept = '.xlsx';
+  input.multiple = true;
+  input.dataset.styleFileInput = '';
+  input.addEventListener('change', updateStyleFileCount);
+  styleUploadStack.appendChild(input);
+  input.click();
+}
+
+if (providerSwitch) providerSwitch.addEventListener('change', refreshProviderPanels);
+if (addStyleFileButton) addStyleFileButton.addEventListener('click', addStyleFileInput);
+document.querySelectorAll('[data-style-file-input]').forEach((input) => input.addEventListener('change', updateStyleFileCount));
+refreshProviderPanels();
+window.initModelPickers();
+</script>
+{% endblock %}

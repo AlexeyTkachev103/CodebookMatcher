@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="login-panel panel">
+  <div class="panel-copy">
+    <h2>Login</h2>
+  </div>
+  <form class="login-form" method="post">
+    <div class="fields compact">
+      <label>Login<input required name="username" autocomplete="username" autofocus></label>
+      <label>Password<input required type="password" name="password" autocomplete="current-password"></label>
+    </div>
+    {% if error %}<p class="form-error">{{ error }}</p>{% endif %}
+    <button type="submit">Sign in</button>
+  </form>
+</section>
+{% endblock %}

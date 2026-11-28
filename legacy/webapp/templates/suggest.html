@@ -1,0 +1,64 @@
+{% extends 'base.html' %}
+{% block title %}Suggest · Code Classificator{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <div class="eyebrow">suggest_codes.py</div>
+    <h2>Suggest baseline candidates</h2>
+    <p class="muted">This step does not need Ollama. In most cases you can keep the default scoring values.</p>
+  </div>
+</section>
+
+<form class="panel form-grid simple-form" method="post">
+  <div class="hint-card span-2">
+    <strong>Simple mode</strong>
+    Pick the input file and classificator, then start. Advanced thresholds are optional.
+  </div>
+
+  <div class="field span-2">
+    <label>Input XLSX</label>
+    <input name="input" list="xlsx-files" value="{{ values.input }}" required>
+  </div>
+  <div class="field span-2">
+    <label>Classificator XLSX</label>
+    <input name="classificator" list="xlsx-files" value="{{ values.classificator }}" required>
+  </div>
+  <div class="field span-2">
+    <label>Output JSON <span class="muted">optional</span></label>
+    <input name="output" list="json-files" value="{{ values.output }}" placeholder="blank = auto file in webapp/data/outputs">
+  </div>
+
+  <details class="advanced-card span-2">
+    <summary>Advanced scoring options</summary>
+    <div class="advanced-body grid two">
+      <div class="field">
+        <label>Top N</label>
+        <input name="top_n" value="{{ values.top_n }}">
+      </div>
+      <div class="field">
+        <label>Min score</label>
+        <input name="min_score" value="{{ values.min_score }}">
+      </div>
+      <div class="field">
+        <label>Perfect score</label>
+        <input name="perfect_score" value="{{ values.perfect_score }}">
+      </div>
+      <div class="field">
+        <label>Perfect gap</label>
+        <input name="perfect_gap" value="{{ values.perfect_gap }}">
+      </div>
+    </div>
+  </details>
+
+  <div class="actions span-2">
+    <button class="button primary" type="submit">Start suggest job</button>
+  </div>
+</form>
+
+<datalist id="xlsx-files">
+  {% for item in xlsx_file_options %}<option value="{{ item }}">{% endfor %}
+</datalist>
+<datalist id="json-files">
+  {% for item in json_file_options %}<option value="{{ item }}">{% endfor %}
+</datalist>
+{% endblock %}

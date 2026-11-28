@@ -1,0 +1,101 @@
+{% extends 'base.html' %}
+{% block title %}Compare · Code Classificator{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <div class="eyebrow">benchmarks</div>
+    <h2>Compare runs</h2>
+    <p class="muted">Review metrics side by side for generate, suggest, pick, or full pipeline runs.</p>
+  </div>
+</section>
+
+<form class="panel compare-picker" method="get">
+  <div class="field">
+    <label>Left job</label>
+    <select name="left">
+      {% for job in jobs %}
+        <option value="{{ job.id }}" {% if left_job and job.id == left_job.id %}selected{% endif %}>#{{ job.id }} · {{ job.kind }} · {{ job.title }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label>Right job</label>
+    <select name="right">
+      {% for job in jobs %}
+        <option value="{{ job.id }}" {% if right_job and job.id == right_job.id %}selected{% endif %}>#{{ job.id }} · {{ job.kind }} · {{ job.title }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="actions">
+    <button class="button primary" type="submit">Compare</button>
+  </div>
+</form>
+
+{% if left_job and right_job %}
+<section class="grid two">
+  <article class="panel">
+    <div class="eyebrow">left</div>
+    <h3>#{{ left_job.id }} · {{ left_job.kind }}</h3>
+    <p>{{ left_job.title }}</p>
+    <p class="muted">{{ left_job.created_at }}</p>
+    <div class="inline-actions wrap">
+      <a href="{{ url_for('job_detail', job_id=left_job.id) }}">open job</a>
+      {% for file_path in left_job.result_files[:4] %}
+        <a href="{{ url_for('open_file_view', path=file_path) }}" target="_blank">{{ file_path.split('/')[-1] }}</a>
+      {% endfor %}
+    </div>
+  </article>
+  <article class="panel">
+    <div class="eyebrow">right</div>
+    <h3>#{{ right_job.id }} · {{ right_job.kind }}</h3>
+    <p>{{ right_job.title }}</p>
+    <p class="muted">{{ right_job.created_at }}</p>
+    <div class="inline-actions wrap">
+      <a href="{{ url_for('job_detail', job_id=right_job.id) }}">open job</a>
+      {% for file_path in right_job.result_files[:4] %}
+        <a href="{{ url_for('open_file_view', path=file_path) }}" target="_blank">{{ file_path.split('/')[-1] }}</a>
+      {% endfor %}
+    </div>
+  </article>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h3>Metrics</h3>
+    <span class="pill">{{ rows|length }}</span>
+  </div>
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Metric</th>
+        <th>Left</th>
+        <th>Right</th>
+        <th>Delta</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+        <tr>
+          <td>{{ row.label }}</td>
+          <td>{{ row.left if row.left is not none else '—' }}</td>
+          <td>{{ row.right if row.right is not none else '—' }}</td>
+          <td>
+            {% if row.delta is not none %}
+              <span class="delta {% if row.delta > 0 %}positive{% elif row.delta < 0 %}negative{% endif %}">
+                {{ '%+.2f'|format(row.delta) }}
+              </span>
+            {% else %}
+              —
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% else %}
+<section class="panel">
+  <p class="muted">Choose two completed jobs to compare.</p>
+</section>
+{% endif %}
+{% endblock %}

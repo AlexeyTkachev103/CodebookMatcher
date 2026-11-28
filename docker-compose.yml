@@ -1,0 +1,28 @@
+# Avoid reusing a same-directory-name installation's private data volume by default.
+name: codebookmatcher-public
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      CLASSIFICATOR_DATA_DIR: /app/data
+      FASTEMBED_CACHE_PATH: /app/data/model-cache
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-http://host.docker.internal:11434}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${HOST_PORT:-5051}:8001"
+    volumes:
+      - app-data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/api/v1/health', timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+volumes:
+  app-data:

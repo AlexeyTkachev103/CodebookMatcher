@@ -1,0 +1,90 @@
+{% extends 'base.html' %}
+{% block title %}Main dashboard · Code Classificator{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <div class="eyebrow">main dashboard</div>
+    <h2>Progress and results</h2>
+    <p class="muted">Start from one of the 3 main sections below, then come back here to monitor jobs and open result files.</p>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h3>Main sections</h3>
+    <span class="pill">3</span>
+  </div>
+  <div class="guide-list">
+    <div>
+      <strong><a href="{{ url_for('generate_view') }}">Data Generator</a></strong>
+      <span class="muted">Generate synthetic examples from the classificator and optional real examples file.</span>
+    </div>
+    <div>
+      <strong><a href="{{ url_for('classify_view') }}">Classificator</a></strong>
+      <span class="muted">Run the checkpoint with suggest, then run the final pick step.</span>
+    </div>
+    <div>
+      <strong><a href="{{ url_for('test_view') }}">Test</a></strong>
+      <span class="muted">Compare original labeled data with picked result JSON and inspect mismatches.</span>
+    </div>
+  </div>
+</section>
+
+<section class="grid two top-section-gap">
+  <article class="panel">
+    <div class="panel-head">
+      <h3>Recent jobs</h3>
+      <span class="pill">{{ jobs|length }}</span>
+    </div>
+    {% if jobs %}
+      <table class="table compact">
+        <thead>
+          <tr><th>ID</th><th>Job</th><th>Status</th><th>Created</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          {% for job in jobs %}
+            <tr>
+              <td><a href="{{ url_for('job_detail', job_id=job.id) }}">#{{ job.id }}</a></td>
+              <td>{{ job.title }}</td>
+              <td><span class="status {{ job.status }}">{{ job.status }}</span></td>
+              <td>{{ job.created_at }}</td>
+              <td>
+                <div class="inline-actions wrap">
+                  <a href="{{ url_for('job_detail', job_id=job.id) }}">view</a>
+                  {% if job.status in ['queued', 'running'] %}
+                    <form method="post" action="{{ url_for('cancel_job', job_id=job.id) }}" class="inline-form">
+                      <button class="button danger button-small" type="submit">cancel</button>
+                    </form>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="muted">No jobs yet.</p>
+    {% endif %}
+  </article>
+
+  <article class="panel">
+    <div class="panel-head">
+      <h3>Recent result files</h3>
+      <span class="pill">{{ outputs|length }}</span>
+    </div>
+    <ul class="file-list">
+      {% for item in outputs %}
+        <li>
+          <code>{{ item }}</code>
+          <span class="inline-actions">
+            <a href="{{ url_for('open_file_view', path=item) }}" target="_blank">open</a>
+            <a href="{{ url_for('download_file_view', path=item) }}">download</a>
+          </span>
+        </li>
+      {% else %}
+        <li class="muted">No files found.</li>
+      {% endfor %}
+    </ul>
+  </article>
+</section>
+{% endblock %}
