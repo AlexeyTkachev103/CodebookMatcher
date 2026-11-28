@@ -3,6 +3,20 @@ import re
 from classificator_app.web import create_app
 
 
+def test_ai_setup_quick_start_appears_above_provider_guides():
+    app = create_app()
+    app.testing = True
+    html = app.test_client().get('/?page=settings').get_data(as_text=True)
+    setup = re.search(r'<section[^>]*aria-labelledby="ai-setup-heading"[^>]*>(.*?)</section>', html, re.S)
+    assert setup
+    assert setup.end() < html.index('id="chat-provider-guide"') < html.index('id="embedding-provider-guide"')
+    body = setup[1]
+    languages = re.findall(r'data-guide-lang="(en|ru)" lang="\1"', body)
+    assert languages and languages == ['en', 'ru'] * (len(languages) // 2)
+    assert body.count('<code>uv run --locked --no-dev --extra embeddings python app.py</code>') == 1
+    assert body.index('Test AI response') < body.index('Test embedding search') < body.index('Evidence pilot')
+
+
 def test_provider_guides_render_complete_language_pairs():
     app = create_app()
     app.testing = True

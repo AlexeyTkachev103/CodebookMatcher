@@ -27,6 +27,38 @@
 {%- endmacro %}
 
 <div class="provider-guides">
+  <section class="settings-group ai-setup-guide" aria-labelledby="ai-setup-heading">
+    <h3 id="ai-setup-heading">{{ copy('Set up AI and semantic search', 'Как настроить ИИ и семантический поиск') }}</h3>
+    <p>{{ copy('AI helps choose a code for a report. Semantic search finds codes and examples with a similar meaning, even when the words are different.',
+               'ИИ помогает выбрать код для описания. Семантический поиск находит коды и примеры, похожие по смыслу, даже если в них используются другие слова.') }}</p>
+
+    <h4>{{ copy('1. Connect AI', '1. Подключите ИИ') }}</h4>
+    <ol class="provider-steps">
+      <li>{{ copy('Under AI, choose a Provider. For example, choose ChatGPT API, check the Model ID, and paste your OpenAI API key.',
+                   'В разделе «ИИ» выберите провайдера. Например, выберите ChatGPT API, проверьте поле «Идентификатор модели» и вставьте ключ API OpenAI.') }}</li>
+      <li>{{ copy('Click Test AI response. If the test passes, click Save AI settings.',
+                   'Нажмите «Проверить ответ ИИ». Если проверка прошла успешно, нажмите «Сохранить настройки ИИ».') }}</li>
+    </ol>
+
+    <h4>{{ copy('2. Turn on semantic search', '2. Включите семантический поиск') }}</h4>
+    <ol class="provider-steps">
+      <li>{{ copy('If you use uv, stop the app and run this command from the project folder. If you use Docker, skip this command.',
+                   'Если вы используете uv, остановите приложение и выполните эту команду из папки проекта. Если вы используете Docker, пропустите эту команду.') }}
+        <code>uv run --locked --no-dev --extra embeddings python app.py</code>
+      </li>
+      <li>{{ copy('In Settings, under Embedding search, set Embedding backend to FastEmbed (local). Keep the default model. No API key is needed.',
+                   'В настройках откройте раздел «Семантический поиск» и в поле «Провайдер эмбеддингов» выберите FastEmbed (локально). Оставьте модель по умолчанию. Ключ API не нужен.') }}</li>
+      <li>{{ copy('Click Test embedding search. The first test may take longer while FastEmbed downloads its model.',
+                   'Нажмите «Проверить семантический поиск». Первая проверка может занять больше времени: FastEmbed загрузит модель.') }}</li>
+      <li>{{ copy('Set Enable embedding search to Enabled. Keep Embedding extra candidates above zero, then click Save AI settings.',
+                   'В поле «Включить семантический поиск» выберите «Включён». Убедитесь, что число в поле «Дополнительные кандидаты по эмбеддингам» больше нуля, и нажмите «Сохранить настройки ИИ».') }}</li>
+    </ol>
+
+    <h4>{{ copy('3. Use both in Classification', '3. Запустите классификацию') }}</h4>
+    <p>{{ copy('Open Classification and add your codebook and reports. Under Suggestion mode, choose either Evidence pilot option. Leave AI settings for this task on Base settings and click Start.',
+               'Откройте «Классификация» и добавьте классификатор и описания. В поле «Режим подбора кодов» выберите любой из двух пилотных вариантов. В настройках ИИ для задачи оставьте «Базовые настройки» и нажмите «Старт».') }}</p>
+    <p>{{ copy('For other providers, see the guides below.', 'Инструкции для других провайдеров — в справке ниже.') }}</p>
+  </section>
   <details class="provider-guide" id="chat-provider-guide">
     <summary>{{ copy('AI provider guide', 'Справка: провайдеры ИИ') }}</summary>
     <div class="provider-guide-content">
