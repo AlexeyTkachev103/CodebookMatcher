@@ -1,26 +1,16 @@
-{% macro ai_test_controls(task=false) %}
-<div class="settings-actions ai-test-actions">
-  <button type="button" class="ghost ai-test-button"{% if not task %} id="ai-test-button"{% endif %} data-url="{{ url_for('test_ai_settings_route') }}">Test AI response</button>
-  <span{% if not task %} id="ai-test-result"{% endif %} class="inline-status ai-test-result" role="status"></span>
+{% macro ai_test_controls() %}
+<div class="settings-actions">
+  <button type="button" class="ghost" id="ai-test-button" data-url="{{ url_for('test_ai_settings_route') }}">Test AI response</button>
+  <span id="ai-test-result" class="inline-status" role="status"></span>
 </div>
 {% endmacro %}
 
-{% macro chat_fields(defaults, providers, profiles, task=false, no_ai='No AI') %}
-{% set current = 'base' if task else ('openai' if defaults.provider == 'codex' else defaults.provider) %}
-{% if task %}
-<p class="task-ai-default"><strong>Saved AI settings:</strong>
-  <span>{{ providers[defaults.provider].label if defaults.provider in providers else 'No AI' }}</span>
-  {% if defaults.provider == 'ollama' %} · <code>{{ defaults.ollama_model }}</code>
-  {% elif defaults.provider == 'codex_cli' and not defaults.api_model %} · <span>Use Codex default</span>
-  {% elif defaults.provider in profiles and defaults.api_model %} · <code>{{ defaults.api_model }}</code>{% endif %}
-</p>
-<p class="task-ai-help">Overrides apply only to this task. The test does not upload your files.</p>
-{% endif %}
+{% macro chat_fields(defaults, providers, profiles) %}
+{% set current = 'openai' if defaults.provider == 'codex' else defaults.provider %}
 <div class="settings-grid">
   <label>Provider
     <select name="provider" class="provider-select">
-      {% if task %}<option value="base" selected>Base settings</option>{% endif %}
-      <option value="none"{% if current == 'none' %} selected{% endif %}>{{ no_ai }}</option>
+      <option value="none"{% if current == 'none' %} selected{% endif %}>No AI</option>
       {% for name, preset in providers.items() if preset.listed %}
       {% set profile = profiles.get(name, {}) %}
       <option value="{{ name }}"{% if current == name %} selected{% endif %}
@@ -69,5 +59,4 @@
     <small>The stock Docker image does not include Codex CLI. Use the local uv installation for this setup.</small>
   </div>
 </div>
-{% if task %}{{ ai_test_controls(task=true) }}{% endif %}
 {% endmacro %}

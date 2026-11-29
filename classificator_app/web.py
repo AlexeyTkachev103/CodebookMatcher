@@ -20,8 +20,9 @@ from .evaluation import evaluate_predictions
 from .training_noise import analyze_training_examples
 from .jobs import JobManager
 from .ai_providers import CHAT_PROVIDERS, EMBEDDING_PROVIDERS
-from .ai_settings import (chat_profiles, embedding_profiles, load_ai_settings, save_ai_settings,
-                          resolve_api_key, resolve_embedding_key, select_chat_settings, select_embedding_settings)
+from .ai_settings import (DEFAULT_AI_SETTINGS, REPORT_BATCH_SIZES, SUGGESTION_MODES, chat_profiles, embedding_profiles,
+                          load_ai_settings, load_classification_settings, save_ai_settings, resolve_api_key,
+                          resolve_embedding_key, select_chat_settings, select_embedding_settings)
 from .embedding_search import EmbeddingConfigurationError, EmbeddingResponseError, validate_base_url
 from .api import create_api_blueprint
 from openpyxl import Workbook
@@ -81,21 +82,32 @@ def create_app():
         page = request.args.get('page', 'classification')
         if page not in {'classification', 'generate', 'settings'}:
             page = 'classification'
-        return render_template('index.html', defaults=_defaults(), jobs=JOBS.snapshots()[:8], references=references,
-                               page=page, providers=CHAT_PROVIDERS, profiles=chat_profiles(),
-                               embedding_providers=EMBEDDING_PROVIDERS, embedding_profiles=embedding_profiles())
+        settings_context = {}
+        if page == 'settings':
+            settings_context = dict(defaults=_defaults(), providers=CHAT_PROVIDERS, profiles=chat_profiles(),
+                                    embedding_providers=EMBEDDING_PROVIDERS, embedding_profiles=embedding_profiles(),
+                                    suggestion_modes=SUGGESTION_MODES, report_batch_sizes=REPORT_BATCH_SIZES,
+                                    **load_classification_settings())
+        return render_template('index.html', jobs=JOBS.snapshots()[:8], references=references,
+                               page=page, **settings_context)
 
     @app.post('/settings/ai')
     def save_ai_settings_route():
+        mode = request.form.get('suggest_mode')
+        if mode is not None and mode not in SUGGESTION_MODES:
+            return 'Unknown suggestion mode', 400
+        batch_size = request.form.get('report_batch_size', type=int)
+        if 'report_batch_size' in request.form and batch_size not in REPORT_BATCH_SIZES:
+            return 'Unknown report batch size', 400
         save_ai_settings({
-            'provider': request.form.get('provider','none'),
+            'provider': request.form.get('provider'),
             'api_base_url': request.form.get('api_base_url'),
             'api_model': request.form.get('model', request.form.get('api_model')),
             'api_key': request.form.get('api_key'),
             'api_key_env': request.form.get('api_key_env'),
             'ollama_base_url': request.form.get('ollama_base_url'),
             'ollama_model': request.form.get('ollama_model'),
-            'embedding_enabled': request.form.get('embedding_enabled','false'),
+            'embedding_enabled': request.form.get('embedding_enabled'),
             'embedding_backend': request.form.get('embedding_backend') or None,
             'embedding_base_url': request.form.get('embedding_base_url'),
             'embedding_model': request.form.get('embedding_model'),
@@ -107,7 +119,7 @@ def create_app():
             'max_candidates': request.form.get('max_candidates') or None,
             'embedding_min_similarity': request.form.get('embedding_min_similarity') or None,
             'embedding_max_candidates': request.form.get('embedding_max_candidates') or None,
-        })
+        }, suggest_mode=mode, report_batch_size=batch_size)
         return redirect(url_for('index', page='settings'))
 
     @app.post('/settings/ai/test')
@@ -204,14 +216,16 @@ def create_app():
         ensure_dirs(); ts=datetime.now().strftime('%Y%m%d_%H%M%S')
         references = _current_references()
         classificator_path=_save_or_ref('classificator_file', references.get('classificator_path'))
-        mode = request.form.get('suggest_mode', 'classic')
-        if mode not in {'classic', 'pilot18', 'pilot24', 'all_candidates'}:
-            return 'Unknown suggestion mode', 400
+        classification = load_classification_settings()
+        mode = classification['suggest_mode']
+        batch_size = classification['report_batch_size']
         example_paths = [] if mode == 'all_candidates' else (_save_many('example_files') or references.get('training_paths', []))
         target_path=_save_required('target_file')
         settings=_settings('Suggest codes', classificator_path, example_paths, target_path=target_path)
         settings['suggest_mode'] = mode
-        llm = _make_llm_from_settings(settings, request.form)
+        if mode == 'all_candidates':
+            settings['report_batch_size'] = batch_size
+        llm = _make_llm_from_settings(settings)
 
         def task(job):
             job.log(f"classificator: {Path(classificator_path).name}")
@@ -232,8 +246,9 @@ def create_app():
                 matcher = AllCandidatesMatcher(classificator)
                 all_candidates = matcher.cards
                 size = len(json.dumps(all_candidates, ensure_ascii=False, separators=(',', ':')))
-                job.log(f'All candidates: {len(all_candidates)} codes ({size} JSON characters) per report; no filtering or expert examples.')
-                predictions = _suggest_each(job, targets, lambda text: matcher.suggest(text, llm, cancelled=job.cancelled))
+                job.log(f'All candidates: {len(all_candidates)} codes ({size} JSON characters) per AI request, '
+                        f'up to {batch_size} reports; no filtering or expert examples.')
+                predictions = _suggest_all_candidates(job, targets, matcher, llm, batch_size)
             else:
                 runner = _classify_job_rows if mode == 'classic' else _evidence_job_rows
                 predictions = runner(job, targets, classificator, examples, llm, settings)
@@ -259,7 +274,7 @@ def create_app():
         service_data_path=_save_optional('service_data_file')
         duplicates_per_code=max(1, int(request.form.get('duplicates_per_code') or 1))
         settings=_settings('Generate examples', classificator_path, example_paths, duplicates_per_code=duplicates_per_code)
-        llm = _make_llm_from_settings(settings, request.form)
+        llm = _make_llm_from_settings(settings)
         if service_data_path:
             settings['files']['service_data'] = Path(service_data_path).name
 
@@ -321,7 +336,7 @@ def create_app():
         service_expert_path=_save_required('service_expert_file')
         clean_examples_path=_save_optional('clean_examples_file')
         settings=_settings('Separate service data', classificator_path, [])
-        llm = _make_llm_from_settings(settings, request.form)
+        llm = _make_llm_from_settings(settings)
         settings['files']['service_expert'] = Path(service_expert_path).name
         if clean_examples_path:
             settings['files']['clean_examples'] = Path(clean_examples_path).name
@@ -370,7 +385,7 @@ def create_app():
         expected_path=_save_required('expected_file')
         predicted_path=_save_required('predicted_file')
         settings=_settings('Check quality', references.get('classificator_path') or expected_path, references.get('training_paths', []))
-        llm = _make_llm_from_settings(settings, request.form)
+        llm = _make_llm_from_settings(settings)
         settings['files'].update({'expected':Path(expected_path).name,'predicted':Path(predicted_path).name})
 
         def task(job):
@@ -523,23 +538,16 @@ def _clear_reference(target):
 
 def _settings(title, classificator_path, example_paths, target_path=None, duplicates_per_code=None):
     defaults = _defaults()
-    chat = select_chat_settings(request.form, defaults)
-    provider = chat['provider']
-    model = chat['ollama_model'] if provider == 'ollama' else chat['api_model']
+    provider = defaults['provider']
+    model = defaults['ollama_model'] if provider == 'ollama' else defaults['api_model']
     label = 'API' if provider == 'api' else CHAT_PROVIDERS[provider].label if provider != 'none' else ''
+    fields = ('provider', 'api_base_url', 'api_model', 'api_key_env', 'ollama_base_url', 'ollama_model',
+              'embedding_enabled', 'embedding_backend', 'embedding_base_url', 'embedding_model', 'embedding_api_key_env',
+              'confidence_threshold', 'example_boost', 'max_candidates', 'embedding_min_similarity',
+              'embedding_max_candidates')
     settings={
         'title': title,
-        **{field: chat[field] for field in ('provider', 'api_base_url', 'api_model', 'api_key_env', 'ollama_base_url', 'ollama_model')},
-        'embedding_enabled': request.form.get('embedding_enabled') or defaults.get('embedding_enabled', 'false'),
-        'embedding_backend': defaults.get('embedding_backend', 'fastembed'),
-        'embedding_base_url': request.form.get('embedding_base_url') or defaults.get('embedding_base_url', 'http://127.0.0.1:11434'),
-        'embedding_model': request.form.get('embedding_model') or defaults.get('embedding_model', 'nomic-embed-text'),
-        'embedding_api_key_env': defaults.get('embedding_api_key_env', ''),
-        'confidence_threshold': request.form.get('confidence_threshold') or defaults.get('confidence_threshold', '0.72'),
-        'example_boost': request.form.get('example_boost') or defaults.get('example_boost', '1.25'),
-        'max_candidates': request.form.get('max_candidates') or defaults.get('max_candidates', '12'),
-        'embedding_min_similarity': request.form.get('embedding_min_similarity') or defaults.get('embedding_min_similarity', '0.35'),
-        'embedding_max_candidates': request.form.get('embedding_max_candidates') or defaults.get('embedding_max_candidates', '6'),
+        **{field: defaults.get(field, DEFAULT_AI_SETTINGS[field]) for field in fields},
         'llm': (f'{label} · {model}' if model else label) if label else 'No AI',
         'files': {
             'classificator': Path(classificator_path).name,
@@ -550,10 +558,9 @@ def _settings(title, classificator_path, example_paths, target_path=None, duplic
     if duplicates_per_code is not None: settings['duplicates_per_code'] = duplicates_per_code
     return settings
 
-def _chat_key(settings, values=None):
+def _test_chat_key(settings, values):
     if settings['provider'] in {'ollama', 'codex_cli'}:
         return ''
-    values = values or {}
     explicit_provider = values.get('provider') == settings['provider']
     override = str(values.get('api_key') or '').strip()
     if explicit_provider and override and '•' not in override:
@@ -565,13 +572,14 @@ def _chat_key(settings, values=None):
     return os.environ.get(env_name, '') if explicit_provider and env_name else ''
 
 
-def _make_llm_from_settings(settings, values=None, *, timeout=120):
+def _make_llm_from_settings(settings, *, api_key=None, timeout=120):
     provider = settings['provider']
     if provider == 'none':
         return None
     model = settings['ollama_model'] if provider == 'ollama' else settings['api_model']
     return ChatLLM(provider=provider, model=model, api_base_url=settings['api_base_url'], api_key_env=None,
-                   api_key=_chat_key(settings, values), ollama_base_url=settings['ollama_base_url'], timeout=timeout)
+                   api_key=resolve_api_key(settings) if api_key is None else api_key,
+                   ollama_base_url=settings['ollama_base_url'], timeout=timeout)
 
 def _num(settings, key, default, cast):
     """Parse a tunable setting; fall back to default on blank/invalid input."""
@@ -663,6 +671,24 @@ def _suggest_each(job, targets, suggest):
         job.raise_if_cancelled()
         predictions.append(pred)
         job.log_row(i, len(targets), f"{pred['suggested_code'] or 'no code'} · {pred['status']} · {target.description[:90]}")
+    return predictions
+
+
+def _suggest_all_candidates(job, targets, matcher, llm, batch_size):
+    if batch_size == 1 or llm is None or not matcher.cards:
+        return _suggest_each(job, targets, lambda text: matcher.suggest(text, llm, cancelled=job.cancelled))
+
+    predictions = []
+    for offset in range(0, len(targets), batch_size):
+        job.raise_if_cancelled()
+        reports = [{'row_id': i, 'description': target.description}
+                   for i, target in enumerate(targets[offset:offset + batch_size], offset + 1)]
+        job.log(f'AI batch: reports {offset + 1}–{offset + len(reports)} of {len(targets)}')
+        batch = matcher.suggest_batch(reports, llm, cancelled=job.cancelled, progress=job.log)
+        job.raise_if_cancelled()
+        predictions.extend(batch)
+        for i, pred in enumerate(batch, offset + 1):
+            job.log_row(i, len(targets), f"{pred['suggested_code'] or 'no code'} · {pred['status']} · {pred['description'][:90]}")
     return predictions
 
 
@@ -797,10 +823,11 @@ def _test_ai_connection(values):
         return {'ok': False, 'message': 'Model is empty'}
     if provider not in {'ollama', 'codex_cli'} and not settings['api_base_url']:
         return {'ok': False, 'message': 'API base URL is empty'}
-    if CHAT_PROVIDERS[provider].needs_key and not _chat_key(settings, values):
+    key = _test_chat_key(settings, values)
+    if CHAT_PROVIDERS[provider].needs_key and not key:
         return {'ok': False, 'message': 'API key is empty'}
     try:
-        llm = _make_llm_from_settings(settings, values, timeout=90 if provider == 'codex_cli' else 30)
+        llm = _make_llm_from_settings(settings, api_key=key, timeout=90 if provider == 'codex_cli' else 30)
         response = llm.choose_code('test description', [{'code': 'TEST', 'text': 'test category'}])
         if isinstance(response, dict) and response.get('code') == 'TEST':
             return {'ok': True, 'message': 'AI response OK'}

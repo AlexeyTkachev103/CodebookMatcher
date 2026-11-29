@@ -1,8 +1,11 @@
 """Opt-in web classifier. Retrieval evidence nominates codes; it cannot award one."""
 from collections import defaultdict
+from http.client import HTTPException
 from urllib.error import HTTPError
 
 from legacy import suggest_codes as lexical
+
+from .llm import AIOutputLimitError
 
 
 def _exact_key(text):
@@ -18,19 +21,45 @@ def _judge(description, cards, llm, cancelled):
     try:
         answer = llm.judge_candidates(description, cards, cancelled=cancelled)
     except HTTPError as exc:
-        reason = f'AI provider rejected the request (HTTP {exc.code})'
-        if exc.code in (400, 413, 422):
-            reason += '; check the model input limit and request settings'
-        return 'needs_review', reason, ''
+        return 'needs_review', _http_failure_reason(exc.code), ''
     except Exception as exc:
         return 'needs_review', f'AI request failed ({type(exc).__name__})', ''
+    return _decision(answer, {card['code'] for card in cards})
+
+
+def _http_failure_reason(status):
+    reason = f'AI provider rejected the request (HTTP {status})'
+    if status in (400, 413, 422):
+        reason += '; check the model input limit and request settings'
+    return reason
+
+
+def _http_input_limit(exc):
+    if exc.code == 413:
+        return True
+    if exc.code not in (400, 422):
+        return False
+    detail = str(exc.reason)
+    try:
+        if exc.fp is not None:
+            detail += ' ' + exc.read(16384).decode('utf-8', errors='replace')
+    except (OSError, HTTPException, ValueError):
+        pass
+    return any(marker in detail.lower() for marker in (
+        'context_length_exceeded', 'context_window_exceeded', 'request_too_large', 'input_too_long',
+        'maximum context length', 'maximum context window', 'context window exceeded',
+        'prompt is too long', 'input is too long', 'input length exceeds', 'payload too large',
+    ))
+
+
+def _decision(answer, allowed_codes):
     if isinstance(answer, dict):
         reason = answer.get('reason')
         code = answer.get('code')
         if isinstance(reason, str) and reason.strip():
             if code is None and 'code' in answer:
                 return 'needs_review', reason.strip(), ''
-            if isinstance(code, str) and any(card['code'] == code for card in cards):
+            if isinstance(code, str) and code in allowed_codes:
                 return 'ai', reason.strip(), code
     return 'needs_review', 'AI response lacked a valid candidate or review decision', ''
 
@@ -43,11 +72,60 @@ class AllCandidatesMatcher:
             definitions[row.code][row.text, row.note] = None
         self.cards = [{'code': code, 'definitions': [{'text': text, 'note': note} for text, note in entries]}
                       for code, entries in definitions.items()]
+        self.allowed_codes = set(definitions)
 
     def suggest(self, description, llm, *, cancelled=None):
-        status, reason, code = _judge(description, self.cards, llm, cancelled)
+        return self._result(description, *_judge(description, self.cards, llm, cancelled))
+
+    @staticmethod
+    def _result(description, status, reason, code):
         return {'description': description, 'suggested_code': code, 'confidence': '', 'status': status,
                 'reason': reason, 'alternative_codes': ''}  # full candidate set exported once, not once per row
+
+    def suggest_batch(self, reports, llm, *, cancelled=None, progress=None):
+        if not reports or (cancelled and cancelled()):
+            return []
+        if len(reports) == 1 or not self.cards or llm is None:
+            return [self.suggest(row['description'], llm, cancelled=cancelled) for row in reports]
+
+        limited = False
+        try:
+            answer = llm.judge_report_batch(reports, self.cards, cancelled=cancelled)
+        except HTTPError as exc:
+            reason = _http_failure_reason(exc.code)
+            try:
+                limited = _http_input_limit(exc)
+            finally:
+                exc.close()
+        except AIOutputLimitError as exc:
+            reason, limited = str(exc), True
+        except Exception as exc:
+            reason = f'AI request failed ({type(exc).__name__})'
+        else:
+            return self._batch_results(reports, answer)
+
+        if limited:
+            if cancelled and cancelled():
+                return []
+            middle = len(reports) // 2
+            if progress:
+                progress(f'AI size limit: splitting {len(reports)} reports into {middle} and {len(reports) - middle}.')
+            return (self.suggest_batch(reports[:middle], llm, cancelled=cancelled, progress=progress)
+                    + self.suggest_batch(reports[middle:], llm, cancelled=cancelled, progress=progress))
+        return [self._result(row['description'], 'needs_review', reason, '') for row in reports]
+
+    def _batch_results(self, reports, answer):
+        results = answer.get('results') if isinstance(answer, dict) else None
+        by_id = {}
+        allowed_ids = {row['row_id'] for row in reports}
+        if isinstance(results, list):
+            for result in results:
+                row_id = result.get('row_id') if isinstance(result, dict) else None
+                if type(row_id) is int and row_id in allowed_ids:
+                    # Duplicate answers are ambiguous. Do not choose one arbitrarily.
+                    by_id[row_id] = None if row_id in by_id else result
+        return [self._result(row['description'], *_decision(by_id.get(row['row_id']), self.allowed_codes))
+                for row in reports]
 
 
 class EvidenceMatcher:

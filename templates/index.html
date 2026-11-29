@@ -58,18 +58,7 @@
       <label>Classificator XLSX <span>{% if references.has_classificator %}Saved reference: <code>{{ references.classificator }}</code>{% else %}No saved classificator reference{% endif %}</span><input {% if not references.has_classificator %}required{% endif %} type="file" name="classificator_file" accept=".xlsx"></label>
       <label>Expert examples XLSX <span>{% if references.has_training %}Saved references:{% for path in references.training %}<code>{{ path }}</code>{% endfor %}{% else %}No saved training references{% endif %}</span><input type="file" name="example_files" accept=".xlsx" multiple></label>
       <label>Descriptions XLSX <span>Required. File without final codes.</span><input required type="file" name="target_file" accept=".xlsx"></label>
-      <label>Suggestion mode<select name="suggest_mode">
-        <option value="classic" selected>Classic</option>
-        <option value="all_candidates">All candidates</option>
-        <option value="pilot24">Evidence pilot — up to 24 codes</option>
-        <option value="pilot18">Evidence pilot — up to 18 codes</option>
-      </select></label>
-      <p>All candidates: the AI receives the whole codebook for every report. No expert examples or embeddings are used. Choose a model with enough context.</p>
-      <p>Pilot: only exact matches are automatic. Enable FastEmbed in Settings for local search of definitions and verified expert examples. Other rows need AI or remain blank for review.</p>
     </div>
-    <details class="settings"><summary>AI settings for this task</summary>
-      {{ chat_fields(defaults, providers, profiles, task=true) }}
-    </details>
     <button>Start</button>
   </form>
 </section>
@@ -110,9 +99,6 @@
       <label>Service data XLSX <span>Optional. Includes creating examples with additional information.</span><input type="file" name="service_data_file" accept=".xlsx"></label>
       <label>Duplicates per code<input name="duplicates_per_code" value="1"></label>
     </div>
-    <details class="settings"><summary>AI settings for this task</summary>
-      {{ chat_fields(defaults, providers, profiles, task=true, no_ai='No AI: template') }}
-    </details>
     <button class="ghost">Generate XLSX files</button>
   </form>
 </section>
@@ -128,9 +114,6 @@
       <label>Input Expert XLSX <span>Codes and descriptions with service data.</span><input required type="file" name="service_expert_file" accept=".xlsx"></label>
       <label>Clean examples XLSX <span>Optional examples without service data.</span><input type="file" name="clean_examples_file" accept=".xlsx"></label>
     </div>
-    <details class="settings"><summary>AI settings for this task</summary>
-      {{ chat_fields(defaults, providers, profiles, task=true, no_ai='No AI: fallback') }}
-    </details>
     <button class="ghost">Separate data</button>
   </form>
 </section>
@@ -145,7 +128,7 @@
       <label>Classificator XLSX <span>{% if references.has_classificator %}Saved reference: <code>{{ references.classificator }}</code>{% else %}Optional. Upload to find unknown codes.{% endif %}</span><input type="file" name="classificator_file" accept=".xlsx"></label>
       <label>All examples XLSX <span>Upload all files to unite and clean.</span><input required type="file" name="clean_example_files" accept=".xlsx" multiple></label>
     </div>
-    <button class="ghost clean-action">Clean</button>
+    <button class="ghost">Clean</button>
   </form>
 </section>
 
@@ -159,9 +142,6 @@
       <label>Expert XLSX<input required type="file" name="expected_file" accept=".xlsx"></label>
       <label>Classificator XLSX<input required type="file" name="predicted_file" accept=".xlsx"></label>
     </div>
-    <details class="settings"><summary>AI settings for this task</summary>
-      {{ chat_fields(defaults, providers, profiles, task=true) }}
-    </details>
     <button class="ghost">Show accuracy</button>
   </form>
 </section>
@@ -237,12 +217,22 @@
         </div>
       </section>
       <section class="settings-group" aria-labelledby="accuracy-settings-heading">
-      <h3 id="accuracy-settings-heading">Accuracy tuning</h3>
-      <div class="settings-grid">
-        <label>Confidence threshold<input type="number" name="confidence_threshold" min="0" max="1" step="0.01" value="{{ defaults.confidence_threshold }}"></label>
-        <label>Example boost<input type="number" name="example_boost" min="1" step="0.05" value="{{ defaults.example_boost }}"></label>
-        <label>Max candidates<input type="number" name="max_candidates" min="1" step="1" value="{{ defaults.max_candidates }}"></label>
-      </div>
+        <h3 id="accuracy-settings-heading">Classification accuracy</h3>
+        <div class="settings-grid">
+          <label>Suggestion mode<select name="suggest_mode">
+            {% for value, label in suggestion_modes.items() %}
+              <option value="{{ value }}"{% if suggest_mode == value %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select></label>
+          <label>Reports per AI request<select name="report_batch_size">
+            {% for size in report_batch_sizes %}
+              <option value="{{ size }}"{% if report_batch_size == size %} selected{% endif %}>{{ size }}</option>
+            {% endfor %}
+          </select></label>
+          <label>Confidence threshold<input type="number" name="confidence_threshold" min="0" max="1" step="0.01" value="{{ defaults.confidence_threshold }}"></label>
+          <label>Example boost<input type="number" name="example_boost" min="1" step="0.05" value="{{ defaults.example_boost }}"></label>
+          <label>Max candidates<input type="number" name="max_candidates" min="1" step="1" value="{{ defaults.max_candidates }}"></label>
+        </div>
       </section>
       <div class="settings-actions"><button type="submit">Save AI settings</button></div>
     </form>
@@ -286,7 +276,6 @@
     </div>
   </div>
 </section>
-{% endif %}
 
 <script>
 function toggleFields(form, selector, show) {
@@ -295,7 +284,8 @@ function toggleFields(form, selector, show) {
     label.querySelector('input').disabled = !show;
   }
 }
-for (const picker of document.querySelectorAll('.provider-select')) {
+const picker = document.querySelector('.provider-select');
+if (picker) {
   const form = picker.form;
   const modelInput = form.elements.namedItem('model');
   const codexPicker = form.querySelector('.codex-model-picker');
@@ -304,8 +294,8 @@ for (const picker of document.querySelectorAll('.provider-select')) {
   const codexLoad = form.querySelector('.codex-load-models');
   const codexStatus = form.querySelector('.codex-model-status');
   const codexVersion = form.querySelector('.codex-version');
-  const aiTestButton = form.querySelector('.ai-test-button');
-  const aiTestResult = form.querySelector('.ai-test-result');
+  const aiTestButton = document.getElementById('ai-test-button');
+  const aiTestResult = document.getElementById('ai-test-result');
   const chatFields = ['provider', 'api_base_url', 'model', 'api_key', 'api_key_env', 'ollama_base_url', 'ollama_model'];
   let settingsRevision = 0;
   const resetAiTest = () => {
@@ -319,7 +309,7 @@ for (const picker of document.querySelectorAll('.provider-select')) {
     const option = picker.selectedOptions[0];
     const local = picker.value === 'ollama';
     const codexCLI = option.dataset.protocol === 'codex_cli';
-    const model = !local && !['none', 'base'].includes(picker.value);
+    const model = !local && picker.value !== 'none';
     toggleFields(form, '.chat-model', model);
     toggleFields(form, '.api-setting', model && !codexCLI);
     toggleFields(form, '.chat-endpoint', model && option.dataset.editableUrl === 'true');
@@ -421,7 +411,7 @@ for (const picker of document.querySelectorAll('.provider-select')) {
     aiTestResult.dataset.ok = '';
     translate();
     try {
-      // Do not include spreadsheet uploads, embeddings, or unrelated form fields.
+      // Do not include embeddings or unrelated form fields.
       const body = new FormData();
       for (const name of chatFields) {
         const field = form.elements.namedItem(name);
@@ -561,4 +551,5 @@ if (embeddingTestButton) {
   });
 }
 </script>
+{% endif %}
 {% endblock %}

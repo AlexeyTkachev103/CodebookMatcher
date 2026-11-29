@@ -13,6 +13,16 @@ from .config import get_data_dir
 def _path(path: str | Path | None) -> Path:
     return get_data_dir() / 'ai_settings.json' if path is None else Path(path)
 
+DEFAULT_SUGGESTION_MODE = 'classic'
+REPORT_BATCH_SIZES = (1, 5, 10, 50)
+DEFAULT_REPORT_BATCH_SIZE = REPORT_BATCH_SIZES[0]
+SUGGESTION_MODES = {
+    'classic': 'Classic',
+    'all_candidates': 'All candidates',
+    'pilot24': 'Evidence pilot — up to 24 codes',
+    'pilot18': 'Evidence pilot — up to 18 codes',
+}
+
 DEFAULT_AI_SETTINGS = {
     'provider': 'none',
     'api_base_url': 'https://openrouter.ai/api/v1',
@@ -29,7 +39,7 @@ DEFAULT_AI_SETTINGS = {
     'embedding_base_url': 'http://127.0.0.1:11434',
     'embedding_model': 'nomic-embed-text',
     'embedding_api_key_env': '',
-    # Accuracy tuning (see pipeline.classify_rows / merge_candidates).
+    # Classification accuracy (see pipeline.classify_rows / merge_candidates).
     'confidence_threshold': '0.72',
     'example_boost': '1.25',
     'max_candidates': '12',
@@ -217,13 +227,37 @@ def load_ai_settings(path: str | Path | None = None) -> dict[str, str]:
     return settings
 
 
-def save_ai_settings(values: dict[str, Any], path: str | Path | None = None) -> dict[str, str]:
+def _classification_settings(raw: dict) -> dict[str, str | int]:
+    mode = raw.get('suggest_mode')
+    size = raw.get('report_batch_size')
+    return {
+        'suggest_mode': mode if isinstance(mode, str) and mode in SUGGESTION_MODES else DEFAULT_SUGGESTION_MODE,
+        'report_batch_size': size if type(size) is int and size in REPORT_BATCH_SIZES else DEFAULT_REPORT_BATCH_SIZE,
+    }
+
+
+def load_classification_settings(path: str | Path | None = None) -> dict[str, str | int]:
+    return _classification_settings(_read_raw(_path(path)))
+
+
+def save_ai_settings(values: dict[str, Any], path: str | Path | None = None, *,
+                     suggest_mode: str | None = None, report_batch_size: int | None = None) -> dict[str, str]:
+    if suggest_mode is not None and suggest_mode not in SUGGESTION_MODES:
+        raise ValueError('Unknown suggestion mode')
+    if report_batch_size is not None and (type(report_batch_size) is not int or report_batch_size not in REPORT_BATCH_SIZES):
+        raise ValueError('Unknown report batch size')
     p = _path(path)
     raw = _read_raw(p)
     profiles = _profiles(raw)
     current = load_ai_settings(p)
     stored = {field: str(values[field]).strip() if values.get(field) is not None else current[field]
               for field in current.keys() - _PRIVATE_FIELDS - set(_API_FIELDS) - set(_EMBED_FIELDS)}
+    # Web Classification preferences are not part of the REST settings schema.
+    stored.update(_classification_settings(raw))
+    if suggest_mode is not None:
+        stored['suggest_mode'] = suggest_mode
+    if report_batch_size is not None:
+        stored['report_batch_size'] = report_batch_size
     provider = stored['provider']
     if provider not in CHAT_PROVIDERS:
         stored['provider'] = 'none'

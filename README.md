@@ -27,7 +27,7 @@ AI helps choose a code for a report. Semantic search finds codes and examples wi
    ```
 
    Open **Settings → Embedding search** and set **Embedding backend** to **FastEmbed (local)**. Keep the default model; no API key is needed. Click **Test embedding search**. The first test may take longer because FastEmbed downloads its model. Set **Enable embedding search** to **Enabled**, leave **Embedding extra candidates** above zero, and click **Save AI settings**.
-3. **Use both.** Open **Classification** and add your codebook and reports. Choose either **Evidence pilot** option under **Suggestion mode**. Leave **AI settings for this task** on **Base settings** and click **Start**. Expert examples are optional.
+3. **Use both.** In **Settings → Classification accuracy**, set **Suggestion mode** to either **Evidence pilot** option and click **Save AI settings**. Open **Classification**, add your codebook and reports, and click **Start**. Expert examples are optional.
 
 ### AI provider guide
 
@@ -94,7 +94,11 @@ Hosted AI providers receive report and candidate text. Hosted embedding provider
    ```
 
    Откройте **Настройки → Семантический поиск**. Выберите **FastEmbed (локально)** и оставьте модель по умолчанию. Ключ API не нужен. Нажмите **Проверить семантический поиск**. Первый тест может занять больше времени: FastEmbed загрузит модель. Включите поиск, оставьте число дополнительных кандидатов больше нуля и нажмите **Сохранить настройки ИИ**.
-3. Откройте раздел **Классификация** и добавьте классификатор и описания. Выберите любой **Пилотный** режим, оставьте **Базовые настройки** ИИ для задачи и нажмите **Старт**. Экспертные примеры необязательны.
+3. Откройте **Настройки → Точность классификации**. В поле **Режим подбора кодов** выберите один из двух пилотных вариантов и нажмите **Сохранить настройки ИИ**. Откройте раздел **Классификация**, добавьте классификатор и описания и нажмите **Старт**. Экспертные примеры необязательны.
+
+Режим применяется только к классификации. **Классический** режим работает и без ИИ. **Все кандидаты** отправляет ИИ весь классификатор без семантического поиска. В пилотных режимах единственное точное совпадение принимается автоматически, а для остальных строк ИИ выбирает из списка до 18 или 24 кодов. Семантический поиск через **FastEmbed (локально)** помогает составить этот список. Если ИИ не выбрал код, строка остаётся пустой для проверки во всех режимах, кроме классического.
+
+Параметр **Описаний на запрос к ИИ** действует только в режиме **Все кандидаты**: **1**, **5**, **10** или **50** (по умолчанию **1**). Это ограничение на число описаний в запросе, а не на число кодов. При значении **50** приложение отправляет ваш классификатор целиком один раз на пакет. Например, 120 описаний обычно отправляются тремя запросами: **50, 50 и 20**. Так классификатор повторяется реже, что может сократить число входных токенов, но каждый запрос становится больше. Если сервис сообщает об ограничении размера, приложение делит пакет, не исключая коды.
 
 #### Справка: провайдеры ИИ
 
@@ -131,20 +135,31 @@ uv run --locked --no-dev python make_demo.py
    | Descriptions XLSX               | `input.xlsx`         | One report per row in `description`                        |
    | Expert examples XLSX (optional) | `expert.xlsx`        | Past reports with a human-checked `code` and `description` |
 
-2. Leave **Suggestion mode** on **Classic** and click **Start**. No AI key is needed. When the job finishes, download **Full result** to see the reason for each suggestion, or **Code result** for just the codes and descriptions.
+2. Click **Start**. The default mode is **Classic**, so no AI key is needed. If you changed the mode before, select **Classic** in **Settings → Classification accuracy** and save. When the job finishes, download **Full result** to see the reason for each suggestion, or **Code result** for just the codes and descriptions.
 3. To check your result, open **Generate → Check quality**. Use `expected.xlsx` as the answer key and your downloaded result as the prediction. Keep the rows in the same order. Don’t use the answer key as training examples.
 
 For your own files, use the same columns. You can save a codebook and examples under **Settings → References** instead of uploading them every time.
 
 ## Choose a suggestion mode
 
-| Mode                          | How it chooses                                                                                                                                                                                     |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Classic**                   | Searches for matching words and examples. It can suggest a best guess without AI. Start here and review the results.                                                                               |
-| **All candidates**            | Sends the report and **every code and definition** to your chosen AI in one request per report. No examples or search filter. Choose a model that can read the whole book.                         |
-| **Evidence pilot (18 or 24)** | Accepts a unique exact description match automatically. Otherwise it gives the AI a shorter list. Enable **FastEmbed (local)** to also find definitions and expert examples with similar meanings. |
+Open **Settings → Classification accuracy**, choose a **Suggestion mode**, and click **Save AI settings**. The mode applies to future **Classification** runs only. Classification, Generate examples, Service data, and Check quality use the saved AI settings whenever they need AI.
 
-In the last two modes, a row that needs an AI decision stays blank for review if AI is off, fails, or cannot choose. A suggested code is not a guarantee: check it before using it in an official report.
+| Mode | How it chooses |
+| --- | --- |
+| **Classic** (default) | Looks for matching words and examples. It can suggest a code without AI. Semantic search can add matches with similar meanings. |
+| **All candidates** | Gives AI **every code and definition** for each report. It doesn't use expert examples or semantic search. Choose a model that can read the whole codebook. |
+| **Evidence pilot — up to 18 codes** | Accepts a unique exact description match automatically. Otherwise AI chooses from a shortlist of up to 18 codes. |
+| **Evidence pilot — up to 24 codes** | Works like the 18-code option but gives AI a longer shortlist. |
+
+Both pilot options use only **FastEmbed (local)** for semantic search. It can add definitions and expert examples with similar meanings to the shortlist. In **All candidates** and both **Evidence pilot** options, a row that needs an AI decision stays blank for review if AI is off, fails, or cannot choose. Check suggested codes before using them in an official report.
+
+### Batch reports in All candidates mode
+
+Under **Settings → Classification accuracy**, set **Reports per AI request** to **1**, **5**, **10**, or **50**, then click **Save AI settings**. The default is **1**. This setting only affects **All candidates**.
+
+The setting limits the number of reports per request, not the number of codes. The app sends **your full codebook once per batch** instead of repeating it for every report. At **50** reports per request, 120 reports normally take three requests: **50, 50, and 20**.
+
+Larger batches repeat the codebook fewer times and can save input tokens, but each request is larger. Try **5** or **10** if **50** is too much for your model. If the provider reports a size limit, the app retries with smaller batches without dropping any codes. Missing or invalid answers stay blank for review.
 
 ## Deploy with Docker instead
 

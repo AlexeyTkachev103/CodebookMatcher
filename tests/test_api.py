@@ -343,6 +343,21 @@ class TestAPISettings:
         assert data["provider"] == "ollama"
         assert data["ollama_model"] == "test-model"
 
+    def test_api_settings_do_not_expose_or_change_web_classification_preferences(self, client, auth_headers):
+        from classificator_app.ai_settings import load_classification_settings
+
+        with client.session_transaction() as session:
+            session['authenticated'] = True
+        saved = client.post('/settings/ai', data={'suggest_mode': 'pilot18', 'report_batch_size': '50'})
+        assert saved.status_code == 302 and saved.headers['Location'] == '/?page=settings'
+        original = client.get('/api/v1/settings', headers=auth_headers)
+        updated = client.post('/api/v1/settings', json={'suggest_mode': 'all_candidates', 'report_batch_size': 5},
+                              headers=auth_headers)
+        assert original.status_code == updated.status_code == 200
+        for response in (original, updated):
+            assert {'suggest_mode', 'report_batch_size'}.isdisjoint(response.get_json())
+        assert load_classification_settings() == {'suggest_mode': 'pilot18', 'report_batch_size': 50}
+
     def test_update_settings_form(self, client, auth_headers):
         r = client.post("/api/v1/settings", data={
             "provider": "none",

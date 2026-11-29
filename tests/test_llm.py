@@ -4,7 +4,7 @@ import time
 import pytest
 
 from classificator_app.excel_io import ClassificatorRow, ExampleRow
-from classificator_app.llm import parse_llm_json, FakeLLM, ChatLLM
+from classificator_app.llm import AIOutputLimitError, parse_llm_json, FakeLLM, ChatLLM
 
 
 def test_parse_llm_json_accepts_fenced_json():
@@ -16,6 +16,21 @@ def test_fake_llm_records_candidates():
     llm = FakeLLM({"code":"A", "confidence":1, "reason":"ok"})
     assert llm.choose_code("desc", [{"code":"A"}])["code"] == "A"
     assert llm.calls[0]["description"] == "desc"
+
+
+@pytest.mark.parametrize(('provider', 'response'), [
+    ('api', {'choices': [{'finish_reason': 'length', 'message': {'content': '{'}}]}),
+    ('ollama', {'done_reason': 'length', 'message': {'content': '{'}}),
+    ('anthropic', {'stop_reason': 'max_tokens', 'content': [{'type': 'text', 'text': '{'}]}),
+    ('openai', {'status': 'incomplete', 'incomplete_details': {'reason': 'max_output_tokens'}}),
+])
+def test_classification_batch_detects_provider_output_limits(monkeypatch, provider, response):
+    from io import BytesIO
+
+    monkeypatch.setattr('classificator_app.llm.urlopen', lambda *_args, **_kwargs: BytesIO(json.dumps(response).encode()))
+    llm = ChatLLM(provider=provider, model='test', api_key='test-key')
+    with pytest.raises(AIOutputLimitError):
+        llm.judge_report_batch([{'row_id': 1, 'description': 'Report'}], [{'code': 'A'}])
 
 
 def test_chat_llm_reports_generation_progress(monkeypatch):

@@ -179,8 +179,9 @@ def test_codex_catalog_route_requires_login_and_handles_unavailable_cli(monkeypa
 
 
 @pytest.mark.parametrize(('page', 'route', 'model'), [('', '/run', 'gpt-6.2-sol'), ('?page=generate', '/generate', 'gpt-6.2-astra')])
-def test_task_codex_model_can_be_checked_and_overridden_without_saving(monkeypatch, page, route, model):
-    save_ai_settings({'provider': 'codex_cli', 'api_model': 'saved-model'})
+def test_task_uses_saved_codex_model_not_the_settings_test_model(monkeypatch, page, route, model):
+    # Raise the auto-pick threshold so a weak classification match is sent to Codex.
+    save_ai_settings({'provider': 'codex_cli', 'api_model': 'saved-model', 'confidence_threshold': '1'})
     models_used = []
 
     def codex_reply(system, user, *, model, **kwargs):
@@ -196,9 +197,9 @@ def test_task_codex_model_can_be_checked_and_overridden_without_saving(monkeypat
     app.testing = True
     client = app.test_client()
     html = client.get('/' + page).get_data(as_text=True)
-    assert f'action="{route}"' in html and 'saved-model' in html
-    assert 'class="ghost ai-test-button" data-url="/settings/ai/test"' in html
-    assert 'Overrides apply only to this task' in html
+    assert f'action="{route}"' in html and 'saved-model' not in html
+    assert 'id="ai-test-button"' not in html
+    assert 'id="ai-test-button"' in client.get('/?page=settings').get_data(as_text=True)
     data = {'provider': 'codex_cli', 'model': model}
     assert client.post('/settings/ai/test', data=data).json['ok']
 
@@ -213,14 +214,14 @@ def test_task_codex_model_can_be_checked_and_overridden_without_saving(monkeypat
 
     data['classificator_file'] = (xlsx(['category', 'describing'], ['A1', 'Motor vibration']), 'book.xlsx')
     if route == '/run':
-        # Raise the auto-pick threshold so this weak match is sent to Codex.
-        data['confidence_threshold'] = '1'
+        data['confidence_threshold'] = '0'
         data['target_file'] = (xlsx(['description'], ['Motor runs loudly']), 'reports.xlsx')
     response = client.post(route, data=data)
     job_id = response.headers['Location'].rsplit('/', 1)[-1]
     web.JOBS.wait(job_id, timeout=5)
     job = web.JOBS.snapshot(job_id)
     assert job['status'] == 'done', job
-    assert job['settings']['api_model'] == model
-    assert models_used == [model, model]
+    assert job['settings']['api_model'] == 'saved-model'
+    assert job['settings']['confidence_threshold'] == '1'
+    assert models_used == [model, 'saved-model']
     assert load_ai_settings()['api_model'] == 'saved-model'

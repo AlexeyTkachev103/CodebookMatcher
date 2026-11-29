@@ -10,7 +10,7 @@ from classificator_app import web
 from classificator_app.evidence import AllCandidatesMatcher, EvidenceMatcher
 from classificator_app.excel_io import ClassificatorRow, ExampleRow, TargetRow, read_classificator, read_prediction_rows
 from classificator_app.jobs import Job
-from classificator_app.llm import ChatLLM
+from classificator_app.llm import AIOutputLimitError, ChatLLM
 from classificator_app.evaluation import evaluate_predictions
 from classificator_app.text_match import Candidate
 
@@ -33,7 +33,7 @@ def test_all_candidates_sends_complete_multisheet_book_for_each_report(monkeypat
     app = web.create_app()
     app.testing = True
     client = app.test_client()
-    assert '<option value="all_candidates">All candidates</option>' in client.get('/?page=classification').get_data(as_text=True)
+    assert client.post('/settings/ai', data={'suggest_mode': 'all_candidates', 'provider': 'ollama'}).status_code == 302
     codes = [f'C{i:03}' for i in range(288)]
     wb = Workbook()
     for sheet, batch in ((wb.active, codes[:144]), (wb.create_sheet('More'), codes[144:])):
@@ -49,7 +49,7 @@ def test_all_candidates_sends_complete_multisheet_book_for_each_report(monkeypat
                              {'code': 'not-in-book', 'reason': 'Invalid'}])
     monkeypatch.setattr(ChatLLM, '_chat_json', send)
     monkeypatch.setattr(web, '_make_embedder', lambda *_: pytest.fail('Unexpected embedding search'))
-    response = client.post('/run', data={'suggest_mode': 'all_candidates', 'provider': 'ollama',
+    response = client.post('/run', data={'suggest_mode': 'classic', 'provider': 'none', 'embedding_enabled': 'true',
         'classificator_file': (data, 'book.xlsx'), 'example_files': (BytesIO(b'not a workbook'), 'ignored.xlsx'),
         'target_file': (xlsx(['description'], ['Issue C000'], ['Other report']), 'query.xlsx')})
     assert response.status_code == 302
@@ -57,6 +57,9 @@ def test_all_candidates_sends_complete_multisheet_book_for_each_report(monkeypat
     web.JOBS.wait(job_id, timeout=5)
     job = web.JOBS.snapshot(job_id)
     assert job['status'] == 'done', job
+    assert job['settings']['suggest_mode'] == 'all_candidates'
+    assert job['settings']['provider'] == 'ollama'
+    assert job['settings']['embedding_enabled'] == 'false'
     assert send.call_count == 2
     for call, text in zip(send.call_args_list, ['Issue C000', 'Other report']):
         payload = json.loads(call.args[1])
@@ -74,6 +77,105 @@ def test_all_candidates_sends_complete_multisheet_book_for_each_report(monkeypat
     assert details[0]['candidate_codes'] == set(codes) | {'UNLABELED'}
     assert [r['suggested_code'] for r in details] == [codes[-1], '']
     assert [r['suggested_code'] for r in read_prediction_rows(web.RESULT_DIR / job['result']['code_file'])] == [codes[-1], '']
+
+
+def test_all_candidates_batches_120_reports_with_one_full_codebook_per_request(monkeypatch):
+    app = web.create_app()
+    app.testing = True
+    client = app.test_client()
+    assert client.post('/settings/ai', data={
+        'suggest_mode': 'all_candidates', 'report_batch_size': '50', 'provider': 'ollama',
+    }).status_code == 302
+    codes = [f'C{i:03}' for i in range(288)]
+    descriptions = [f'Report {i}' for i in range(1, 121)]
+    payloads = []
+
+    def reply(system, user, **kwargs):
+        payload = json.loads(user)
+        payloads.append(payload)
+        assert set(payload) == {'candidates', 'reports'}
+        assert [row['code'] for row in payload['candidates']] == codes
+        return {'results': [
+            {'row_id': row['row_id'], 'code': codes[row['row_id'] - 1], 'reason': 'Example choice'}
+            for row in reversed(payload['reports'])
+        ]}
+
+    monkeypatch.setattr(ChatLLM, '_chat_json', Mock(side_effect=reply))
+    response = client.post('/run', data={
+        'report_batch_size': '1',  # Only the saved setting is used.
+        'classificator_file': (xlsx(['code', 'description'], *[(code, f'Issue {code}') for code in codes]), 'book.xlsx'),
+        'target_file': (xlsx(['description'], *[(text,) for text in descriptions]), 'query.xlsx'),
+    })
+    assert response.status_code == 302
+    job_id = response.headers['Location'].rsplit('/', 1)[-1]
+    web.JOBS.wait(job_id, timeout=5)
+    job = web.JOBS.snapshot(job_id)
+    assert job['status'] == 'done', job
+    assert job['settings']['report_batch_size'] == 50
+    assert [len(payload['reports']) for payload in payloads] == [50, 50, 20]
+    assert [row['row_id'] for payload in payloads for row in payload['reports']] == list(range(1, 121))
+    details = read_prediction_rows(web.RESULT_DIR / job['result']['full_file'])
+    assert [row['description'] for row in details] == descriptions
+    assert [row['suggested_code'] for row in details] == codes[:120]
+
+
+def test_batch_keeps_missing_duplicate_and_invalid_decisions_blank():
+    matcher = AllCandidatesMatcher(rows(('A', 'Lamp failed'), ('B', 'Pump stalled')))
+    reports = [{'row_id': i, 'description': 'Same text'} for i in range(1, 7)]
+    ai = Mock()
+    ai.judge_report_batch.return_value = {'results': [
+        {'row_id': 6, 'code': 'B', 'reason': 'Valid'},
+        {'row_id': 3, 'code': 'not-a-code', 'reason': 'Invalid code'},
+        {'row_id': 2, 'code': 'A', 'reason': 'Duplicated'},
+        {'row_id': 2, 'code': 'B', 'reason': 'Duplicated'},
+        {'row_id': 4, 'code': None, 'reason': 'Not clear'},
+        {'row_id': True, 'code': 'A', 'reason': 'Wrong ID type'},
+        {'row_id': 50, 'code': 'A', 'reason': 'Unknown ID'},
+        {'row_id': 5, 'code': 'A', 'reason': ''},
+    ]}
+    result = matcher.suggest_batch(reports, ai)
+    assert [row['suggested_code'] for row in result] == ['', '', '', '', '', 'B']
+    assert [row['status'] for row in result] == ['needs_review'] * 5 + ['ai']
+    assert result[3]['reason'] == 'Not clear'
+    ai.judge_report_batch.assert_called_once()
+    ai.judge_candidates.assert_not_called()
+
+
+@pytest.mark.parametrize('error', [
+    lambda: HTTPError('', 413, 'Too large', {}, None),
+    lambda: HTTPError('', 400, 'Bad request', {}, BytesIO(b'{"error":{"code":"context_length_exceeded"}}')),
+    lambda: AIOutputLimitError('Output too long'),
+])
+def test_batch_splits_on_size_limits_without_dropping_codes(error):
+    matcher = AllCandidatesMatcher(rows(('A', 'Lamp failed'), ('B', 'Pump stalled')))
+    reports = [{'row_id': i, 'description': f'Report {i}'} for i in range(1, 6)]
+    ai = Mock()
+
+    def reply(batch, cards, **kwargs):
+        assert cards == matcher.cards
+        if len(batch) > 2:
+            raise error()
+        return {'results': [{'row_id': row['row_id'], 'code': 'A', 'reason': 'Example'} for row in batch]}
+
+    ai.judge_report_batch.side_effect = reply
+    ai.judge_candidates.return_value = {'code': 'B', 'reason': 'Example'}
+    logs = []
+    result = matcher.suggest_batch(reports, ai, progress=logs.append)
+    assert [row['description'] for row in result] == [row['description'] for row in reports]
+    assert [row['suggested_code'] for row in result] == ['A', 'A', 'B', 'A', 'A']
+    assert [len(call.args[0]) for call in ai.judge_report_batch.call_args_list] == [5, 2, 3, 2]
+    ai.judge_candidates.assert_called_once_with('Report 3', matcher.cards, cancelled=None)
+    assert len(logs) == 2
+
+
+def test_batch_does_not_retry_unrelated_provider_errors():
+    matcher = AllCandidatesMatcher(rows(('A', 'Lamp failed')))
+    ai = Mock()
+    ai.judge_report_batch.side_effect = HTTPError('', 429, 'Rate limit', {}, None)
+    result = matcher.suggest_batch([{'row_id': 1, 'description': 'First'}, {'row_id': 2, 'description': 'Second'}], ai)
+    assert all(row['status'] == 'needs_review' and not row['suggested_code'] for row in result)
+    ai.judge_report_batch.assert_called_once()
+    ai.judge_candidates.assert_not_called()
 
 
 def test_all_candidates_never_guesses_or_retries_with_partial_book():
@@ -199,12 +301,12 @@ def test_failure_degrades_once_and_filters_unknown_examples(monkeypatch):
     assert any('unavailable' in line and 'keywords only' in line for line in job.logs)
 
 
-def test_pilot_excel_and_quality_preserve_blank_middle_and_all_review_rows():
+def test_pilot_excel_and_quality_preserve_blank_middle_and_all_review_rows(monkeypatch):
     app = web.create_app()
     app.testing = True
     client = app.test_client()
-    html = client.get('/?page=classification').get_data(as_text=True)
-    assert 'value="classic" selected' in html and 'value="pilot24"' in html
+    assert client.post('/settings/ai', data={'suggest_mode': 'pilot18', 'report_batch_size': '50'}).status_code == 302
+    monkeypatch.setattr(web, '_suggest_all_candidates', lambda *_: pytest.fail('Pilot should not use All candidates batching'))
     reports = ['Oil leak', 'Oil on pipe', 'Dust']
     def run(path, data):
         response = client.post(path, data=data)
@@ -214,8 +316,7 @@ def test_pilot_excel_and_quality_preserve_blank_middle_and_all_review_rows():
         snapshot = web.JOBS.snapshot(job_id)
         assert snapshot['status'] == 'done', snapshot
         return snapshot['result']
-    files = run('/run', {'suggest_mode': 'pilot18', 'provider': 'none',
-                         'classificator_file': (xlsx(['code', 'description'], ['A', 'Oil leak'], ['B', 'Dust']), 'book.xlsx'),
+    files = run('/run', {'classificator_file': (xlsx(['code', 'description'], ['A', 'Oil leak'], ['B', 'Dust']), 'book.xlsx'),
                          'target_file': (xlsx(['description'], *[[s] for s in reports]), 'targets.xlsx')})
     book = load_workbook(web.RESULT_DIR / files['full_file'], read_only=True)
     assert book.sheetnames == ['result', 'candidate_evidence']

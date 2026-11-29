@@ -102,20 +102,50 @@ def test_homepage_shows_saved_reference_file_paths(monkeypatch, tmp_path, refere
         assert str(path) in html
 
 
-def test_task_ai_settings_default_to_base_settings_selector():
+def test_task_pages_have_no_ai_controls_or_mode_explanations():
     app = create_app()
     app.testing = True
     client = app.test_client()
 
-    html = ''.join([
-        client.get('/').get_data(as_text=True),
-        client.get('/?page=generate').get_data(as_text=True),
-        client.get('/?page=settings').get_data(as_text=True),
-    ])
+    for page in ('/', '/?page=generate'):
+        html = client.get(page).get_data(as_text=True)
+        assert 'AI settings for this task' not in html
+        assert 'Test AI response' not in html
+        assert 'name="provider"' not in html
+        assert 'name="suggest_mode"' not in html
+        assert 'name="report_batch_size"' not in html
+        assert 'All candidates: the AI receives' not in html
+        assert 'Pilot: only exact matches' not in html
 
-    assert 'AI settings for this task' in html
-    assert html.count('<option value="base" selected>Base settings</option>') == 4
-    assert 'Base uses the AI settings saved above.' not in html
+
+def test_suggestion_modes_save_only_in_classification_accuracy():
+    from classificator_app.ai_settings import load_ai_settings
+
+    app = create_app()
+    app.testing = True
+    client = app.test_client()
+    html = client.get('/?page=settings').get_data(as_text=True)
+    accuracy = html.split('<h3 id="accuracy-settings-heading">Classification accuracy</h3>', 1)[1].split('</section>', 1)[0]
+    assert 'name="suggest_mode"' in accuracy
+    assert 'value="classic" selected' in accuracy
+    for mode in ('all_candidates', 'pilot18', 'pilot24'):
+        assert f'value="{mode}"' in accuracy
+    batch_options = accuracy.split('name="report_batch_size"', 1)[1].split('</select>', 1)[0]
+    assert '<option value="1" selected>1</option>' in batch_options
+    for size in (5, 10, 50):
+        assert f'<option value="{size}">{size}</option>' in batch_options
+    assert 'All candidates: the AI receives' not in html and 'Pilot: only exact matches' not in html
+
+    assert client.post('/settings/ai', data={'provider': 'ollama', 'embedding_enabled': 'true'}).status_code == 302
+    assert client.post('/settings/ai', data={'suggest_mode': 'pilot24', 'report_batch_size': '50'}).status_code == 302
+    assert client.post('/settings/ai', data={'suggest_mode': 'unknown', 'provider': 'none'}).status_code == 400
+    for invalid_size in ('3', '0', 'invalid'):
+        assert client.post('/settings/ai', data={'report_batch_size': invalid_size}).status_code == 400
+    html = client.get('/?page=settings').get_data(as_text=True)
+    assert 'value="pilot24" selected' in html
+    assert '<option value="50" selected>50</option>' in html
+    saved = load_ai_settings()
+    assert saved['provider'] == 'ollama' and saved['embedding_enabled'] == 'true'
 
 
 def test_global_settings_section_is_unified_and_at_bottom(monkeypatch, tmp_path, reference_files):
@@ -420,20 +450,19 @@ def test_clean_examples_section_has_clean_action_without_reduce_noise_checkbox(m
     assert 'name="clean_example_files"' in clean_section
     assert 'name="reduce_noise"' not in clean_section
     assert 'Reduce Noise' not in clean_section
-    assert 'class="ghost clean-action"' in clean_section
-    assert 'Clean' in clean_section
+    assert '<button class="ghost">Clean</button>' in clean_section
     settings_html = app.test_client().get('/?page=settings').get_data(as_text=True)
     training_settings = settings_html[settings_html.index('<span>Training examples</span>'):]
     assert 'action="/training/clean"' not in training_settings
     assert 'Reduce Noise' not in training_settings
 
 
-def test_style_removes_eyebrow_and_lead_blocks_and_spaces_clean_button():
+def test_style_removes_eyebrow_and_lead_blocks_and_spaces_task_buttons():
     css = Path('static/style.css').read_text()
 
     assert '.eyebrow' not in css
     assert '.lead' not in css
-    assert '.clean-action{margin-top:20px}' in css
+    assert '.task-form>button{margin-top:18px}' in css
 
 
 def test_style_has_phone_adaptive_layout_rules():
@@ -813,7 +842,7 @@ def test_service_data_runs_as_separate_task_and_uses_llm(monkeypatch, tmp_path):
 
     with class_path.open('rb') as class_file, expert_path.open('rb') as expert_file, clean_path.open('rb') as clean_file:
         response = app.test_client().post('/service-data', data={
-            'provider': 'base',
+            'provider': 'none',  # Stale task forms cannot disable the saved provider.
             'classificator_file': (class_file, 'classificator.xlsx'),
             'service_expert_file': (expert_file, 'expert.xlsx'),
             'clean_examples_file': (clean_file, 'clean.xlsx'),
@@ -868,7 +897,6 @@ def test_service_data_falls_back_when_llm_times_out(monkeypatch, tmp_path):
 
     with class_path.open('rb') as class_file, expert_path.open('rb') as expert_file:
         response = app.test_client().post('/service-data', data={
-            'provider': 'base',
             'classificator_file': (class_file, 'classificator.xlsx'),
             'service_expert_file': (expert_file, 'expert.xlsx'),
         }, content_type='multipart/form-data')
@@ -1019,7 +1047,8 @@ def test_check_quality_can_score_generated_answer_key_against_no_code_file(monke
 
     with expected_path.open('rb') as expected, target_path.open('rb') as predicted:
         response = client.post('/test', data={
-            'provider': 'base',
+            'provider': 'none',  # A stale task override must not bypass saved AI.
+            'confidence_threshold': '0',
             'expected_file': (expected, 'with_codes.xlsx'),
             'predicted_file': (predicted, 'without_codes.xlsx'),
         }, content_type='multipart/form-data')
@@ -1031,18 +1060,16 @@ def test_check_quality_can_score_generated_answer_key_against_no_code_file(monke
 
     assert snapshot['settings']['provider'] == 'api'
     assert snapshot['settings']['llm'] == 'API · demo-model'
+    assert snapshot['settings']['confidence_threshold'] == '0.72'
     assert seen == [('api', 'pump leak'), ('api', 'late info')]
     assert snapshot['result']['accuracy'] == 1.0
     assert snapshot['result']['correct'] == 2
     assert any('classified 2 no-code rows' in line for line in snapshot['logs'])
 
 
-def test_homepage_check_quality_defaults_to_base_settings():
+def test_job_page_has_final_report():
     app = create_app(); app.testing = True
-    client = app.test_client()
-    html = client.get('/').get_data(as_text=True) + client.get('/?page=generate').get_data(as_text=True)
-    assert html.count('<option value="base" selected>Base settings</option>') == 4
-    assert 'id="final-report"' in client.get('/jobs/demo').get_data(as_text=True)
+    assert 'id="final-report"' in app.test_client().get('/jobs/demo').get_data(as_text=True)
 
 
 def test_homepage_shows_separate_service_data_task():
