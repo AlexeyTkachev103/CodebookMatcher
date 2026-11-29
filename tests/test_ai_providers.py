@@ -90,7 +90,6 @@ def test_api_and_web_can_select_new_providers_without_sending_old_key():
     assert client.post('/api/v1/settings', json={'provider': 'codex', 'api_model': 'gpt-5.2-codex'}).get_json()['provider'] == 'codex'
     assert client.post('/api/v1/settings', json=[]).status_code == 400
     page = client.get('/?page=settings').get_data(as_text=True)
-    assert 'AI provider guide' in page and 'Semantic search provider guide' in page
     assert 'value="openai" selected' in page and 'claude-secret' not in page
     assert '<option value="codex"' not in page
     assert 'value="gpt-5.2-codex"' in page

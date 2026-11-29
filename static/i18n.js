@@ -232,7 +232,7 @@ function applyLanguage(lang) {
     acceptNode(node) {
       if (!node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
       const parent = node.parentElement;
-      if (parent?.closest('script, style, [data-guide-lang]')) return NodeFilter.FILTER_REJECT;
+      if (parent?.closest('script, style')) return NodeFilter.FILTER_REJECT;
       return NodeFilter.FILTER_ACCEPT;
     }
   });

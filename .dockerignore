@@ -24,5 +24,4 @@ templates/**
 !templates/job.html
 !templates/login.html
 !templates/provider_fields.html
-!templates/provider_guide.html
 !templates/result.html
